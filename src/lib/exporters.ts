@@ -68,7 +68,7 @@ export function exportMonthlyCsv(
 
   const bom = '\uFEFF';
   const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  triggerDownload(blob, `LarSeguro_${year}_${String(month).padStart(2, '0')}_${monthName}.csv`);
+  triggerDownload(blob, `Family_Finance_${year}_${String(month).padStart(2, '0')}_${monthName}.csv`);
 }
 
 export function exportAnnualCsv(familyName: string, entries: LedgerEntry[], year: number): void {
@@ -106,7 +106,7 @@ export function exportAnnualCsv(familyName: string, entries: LedgerEntry[], year
 
   const bom = '\uFEFF';
   const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  triggerDownload(blob, `LarSeguro_Anual_${year}.csv`);
+  triggerDownload(blob, `Family_Finance_Anual_${year}.csv`);
 }
 
 export function exportMonthlyPdf(
@@ -115,7 +115,8 @@ export function exportMonthlyPdf(
   insights: SmartInsight[],
   year: number,
   month: number,
-  emergencyTargetMonths: number
+  emergencyTargetMonths: number,
+  reportNote?: string
 ): void {
   const summary = computeMonthlySummary(entries, year, month);
   const overview = computeAnnualOverview(entries, year);
@@ -124,14 +125,14 @@ export function exportMonthlyPdf(
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   // Header
-  doc.setFillColor(15, 118, 110);
+  doc.setFillColor(40, 62, 99);
   doc.rect(0, 0, 210, 28, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(17);
-  doc.text(`LarSeguro — Relatório Mensal (${monthName} ${year})`, 14, 13);
+  doc.text(`Family Finance — Relatório Mensal (${monthName} ${year})`, 14, 13);
   doc.setFontSize(9.5);
   doc.text(
-    `${familyName}  |  Cofre Encriptado E2EE (AES-256-GCM)  |  Emitido em ${new Date().toLocaleDateString('pt-PT')}`,
+    `${familyName}  |  ${reportNote?.trim() || 'Cofre Encriptado E2EE (AES-256-GCM)'}  |  Emitido em ${new Date().toLocaleDateString('pt-PT')}`,
     14,
     21
   );
@@ -154,7 +155,7 @@ export function exportMonthlyPdf(
       ],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [15, 118, 110], textColor: 255, fontSize: 9 },
+    headStyles: { fillColor: [40, 62, 99], textColor: 255, fontSize: 9 },
     bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59] },
     margin: { left: 14, right: 14 },
   });
@@ -199,5 +200,5 @@ export function exportMonthlyPdf(
     });
   }
 
-  doc.save(`LarSeguro_Relatorio_${year}_${String(month).padStart(2, '0')}_${monthName}.pdf`);
+  doc.save(`Family_Finance_Relatorio_${year}_${String(month).padStart(2, '0')}_${monthName}.pdf`);
 }

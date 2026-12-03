@@ -40,18 +40,18 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] dark:bg-[#09090B] p-6">
-          <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-6">
-            <div className="flex items-center gap-3 text-red-700 dark:text-red-400">
+        <div className="min-h-screen flex items-center justify-center bg-[#F4F7FA] dark:bg-[#0B1320] p-6">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] p-6 shadow-sm">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               <h2 className="text-base font-semibold">Algo correu mal</h2>
             </div>
-            <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+            <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {friendly}
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-zinc-950 dark:bg-zinc-100 px-4 py-2.5 text-sm font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2.5 text-sm font-medium text-white dark:text-[#0B1320] transition-colors"
             >
               <RotateCcw className="h-4 w-4" />
               Recarregar Aplicação

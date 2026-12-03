@@ -1,6 +1,31 @@
 export type LedgerGroup = 'R' | 'D1' | 'D2' | 'RESERVA';
 
-export type FamilyMemberRole = 'Pedro' | 'Cônjuge' | 'Alice' | 'Família';
+export type FamilyMemberRole = string;
+
+export type MemberColorKey = 'navy' | 'amber' | 'rose' | 'mint' | 'sky' | 'violet';
+
+export interface FamilyCustomMember {
+  id: string;
+  name: string;
+  colorKey: MemberColorKey;
+}
+
+export interface FamilyTextsConfig {
+  sidebarLabel: string;
+  tagline: string;
+  financesSubtitle: string;
+  recurringSubtitle: string;
+  shoppingSubtitle: string;
+  calendarSubtitle: string;
+  reportNote: string;
+}
+
+export interface FamilySettingsPayload {
+  members: FamilyCustomMember[];
+  categories: Record<LedgerGroup, string[]>;
+  shoppingLists: string[];
+  texts: FamilyTextsConfig;
+}
 
 export interface UserVaultIndex {
   uid: string;
@@ -72,7 +97,7 @@ export interface RecurringRule extends RecurringRulePayload {
   authorizedUids: string[];
 }
 
-export type ShoppingListName = 'Supermercado' | 'Alice & Farmácia' | 'Casa & Animal' | 'Outros';
+export type ShoppingListName = string;
 
 export interface ShoppingItemPayload {
   title: string;
@@ -80,7 +105,7 @@ export interface ShoppingItemPayload {
   budgetCategory: string;
   quantity: string;
   estimatedPrice: number;
-  assignee: 'Pedro' | 'Cônjuge' | 'Ambos';
+  assignee: string;
   notes?: string;
 }
 

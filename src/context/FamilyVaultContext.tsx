@@ -34,11 +34,13 @@ import {
   PDF_2026_LEDGER_SEED,
   PDF_2026_RECURRING_SEED,
 } from '@/src/data/budget2026Seed';
+import { buildDefaultFamilySettings } from '@/src/data/familyDefaults';
 import type {
   CalendarEvent,
   CalendarEventPayload,
   FamilyMember,
   FamilyNotification,
+  FamilySettingsPayload,
   FamilyVault,
   LedgerEntry,
   LedgerEntryPayload,
@@ -58,6 +60,7 @@ interface CreateVaultInput {
   passphrase: string;
   seed2026Pdf: boolean;
   rememberDevice: boolean;
+  customSettings?: FamilySettingsPayload;
 }
 
 interface JoinVaultInput {
@@ -81,6 +84,7 @@ interface FamilyVaultContextValue {
   shoppingItems: ShoppingItem[];
   calendarEvents: CalendarEvent[];
   notifications: FamilyNotification[];
+  familySettings: FamilySettingsPayload;
   unreadNotificationsCount: number;
   liveToast: FamilyNotification | null;
   dismissLiveToast: () => void;
@@ -92,6 +96,8 @@ interface FamilyVaultContextValue {
   lockVault: () => Promise<void>;
   createInviteCode: () => Promise<string>;
   updateEmergencyTargetMonths: (months: number) => Promise<void>;
+  updateFamilyName: (name: string) => Promise<void>;
+  saveFamilySettings: (next: FamilySettingsPayload) => Promise<void>;
   addLedgerEntry: (year: number, month: number, group: LedgerGroup, payload: LedgerEntryPayload) => Promise<void>;
   updateLedgerEntry: (entry: LedgerEntry, year: number, month: number, group: LedgerGroup, payload: LedgerEntryPayload) => Promise<void>;
   deleteLedgerEntry: (entryId: string) => Promise<void>;
@@ -134,6 +140,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [notifications, setNotifications] = useState<FamilyNotification[]>([]);
+  const [remoteSettings, setRemoteSettings] = useState<FamilySettingsPayload | null>(null);
   const [liveToast, setLiveToast] = useState<FamilyNotification | null>(null);
 
   const seenNotificationIds = useRef<Set<string>>(new Set());
@@ -154,6 +161,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setShoppingItems([]);
         setCalendarEvents([]);
         setNotifications([]);
+        setRemoteSettings(null);
         seenNotificationIds.current.clear();
         initialNotifLoadDone.current = false;
       }
@@ -246,7 +254,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const syncAuthorizedUidsInternal = useCallback(
     async (famId: string, memberUids: string[]) => {
       if (!user) return 0;
-      const collectionsToSync = ['ledger', 'recurring', 'shopping', 'events', 'notifications'] as const;
+      const collectionsToSync = ['ledger', 'recurring', 'shopping', 'events', 'notifications', 'settings'] as const;
       let updatedCount = 0;
 
       for (const colName of collectionsToSync) {
@@ -470,7 +478,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
               if (!n.readByUids.includes(user.uid)) {
                 setLiveToast(n);
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                  new Notification(`LarSeguro · ${n.title}`, { body: n.message, icon: '/pwa-192x192.png' });
+                  new Notification(`Family Finance · ${n.title}`, { body: n.message, icon: '/pwa-192x192.png' });
                 }
               }
             }
@@ -480,12 +488,37 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       (err) => handleFirestoreError(err, OperationType.LIST, `families/${famId}/notifications`)
     );
 
+    // 6. Encrypted Family Settings (custom names, categories, lists, texts)
+    const settingsQ = query(
+      collection(db, 'families', famId, 'settings'),
+      where('authorizedUids', 'array-contains', user.uid)
+    );
+    const unsubSettings = onSnapshot(
+      settingsQ,
+      async (snap) => {
+        const prefDoc = snap.docs.find((d) => d.id === 'preferences') ?? snap.docs[0];
+        if (!prefDoc) {
+          setRemoteSettings(null);
+          return;
+        }
+        const raw = prefDoc.data();
+        try {
+          const payload = await decryptJson<FamilySettingsPayload>(vaultKey, raw.encryptedPayload, raw.iv);
+          setRemoteSettings(payload);
+        } catch {
+          // Skip unreadable settings if key mismatch
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, `families/${famId}/settings`)
+    );
+
     return () => {
       unsubLedger();
       unsubRecurring();
       unsubShopping();
       unsubEvents();
       unsubNotifs();
+      unsubSettings();
     };
   }, [user, vault?.id, vaultKey]);
 
@@ -581,6 +614,30 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       await storeTrustedDeviceKey(familyId, key);
     }
     setVaultKey(key);
+
+    // Encrypt and persist custom family settings (members, categories, shopping lists, texts)
+    const initialSettings =
+      input.customSettings ??
+      buildDefaultFamilySettings({
+        seed2026Pdf: input.seed2026Pdf,
+        primaryMemberName: input.displayLabel.trim(),
+      });
+    const settingsEnv = await encryptJson<FamilySettingsPayload>(key, initialSettings);
+    try {
+      await setDoc(doc(db, 'families', familyId, 'settings', 'preferences'), {
+        id: 'preferences',
+        familyId,
+        createdBy: user.uid,
+        authorizedUids: [user.uid],
+        encryptedPayload: settingsEnv.encryptedPayload,
+        iv: settingsEnv.iv,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setRemoteSettings(initialSettings);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `families/${familyId}/settings/preferences`);
+    }
 
     if (input.seed2026Pdf) {
       // Encrypt and write 2026 PDF budget rows in batches
@@ -774,6 +831,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       await clearTrustedDeviceKey(vault.id);
     }
     setVaultKey(null);
+    setRemoteSettings(null);
     setLedgerEntries([]);
     setRecurringRules([]);
     setShoppingItems([]);
@@ -807,6 +865,51 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `families/${vault.id}`);
+    }
+  };
+
+  const updateFamilyName = async (name: string) => {
+    if (!vault) return;
+    const trimmed = name.trim().slice(0, 80);
+    if (!trimmed) return;
+    try {
+      await updateDoc(doc(db, 'families', vault.id), {
+        name: trimmed,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `families/${vault.id}`);
+    }
+  };
+
+  const saveFamilySettings = async (next: FamilySettingsPayload) => {
+    if (!user || !vault || !vaultKey) return;
+    const env = await encryptJson<FamilySettingsPayload>(vaultKey, next);
+    const ref = doc(db, 'families', vault.id, 'settings', 'preferences');
+    try {
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        await updateDoc(ref, {
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          authorizedUids: vault.memberUids.slice(0, 5),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          id: 'preferences',
+          familyId: vault.id,
+          createdBy: user.uid,
+          authorizedUids: vault.memberUids.slice(0, 5),
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setRemoteSettings(next);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/settings/preferences`);
     }
   };
 
@@ -1023,12 +1126,24 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const checkedItems = shoppingItems.filter((i) => i.checked);
     if (checkedItems.length === 0) return 0;
 
+    const fallbackSharedMember =
+      remoteSettings?.members[remoteSettings.members.length - 1]?.name ??
+      members[0]?.displayLabel ??
+      'Família';
+
     // Group checked items by budgetCategory
-    const byCategory = new Map<string, { amount: number; titles: string[] }>();
+    const byCategory = new Map<string, { amount: number; titles: string[]; assignees: Set<string> }>();
     for (const item of checkedItems) {
-      const curr = byCategory.get(item.budgetCategory) ?? { amount: 0, titles: [] };
+      const curr = byCategory.get(item.budgetCategory) ?? {
+        amount: 0,
+        titles: [],
+        assignees: new Set<string>(),
+      };
       curr.amount += item.estimatedPrice;
       curr.titles.push(item.title);
+      if (item.assignee && item.assignee !== 'Todos' && item.assignee !== 'Ambos') {
+        curr.assignees.add(item.assignee);
+      }
       byCategory.set(item.budgetCategory, curr);
     }
 
@@ -1036,10 +1151,12 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     for (const [category, info] of byCategory.entries()) {
       if (info.amount > 0) {
         const entryId = generateSecureId('ldg');
+        const resolvedMember =
+          info.assignees.size === 1 ? Array.from(info.assignees)[0] : fallbackSharedMember;
         const env = await encryptJson<LedgerEntryPayload>(vaultKey, {
           category,
           amount: Number(info.amount.toFixed(2)),
-          member: category.startsWith('ALICE') ? 'Alice' : 'Família',
+          member: resolvedMember,
           notes: `Compras concluídas: ${info.titles.slice(0, 4).join(', ')}`,
         });
         batch.set(doc(db, 'families', vault.id, 'ledger', entryId), {
@@ -1147,6 +1264,17 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return syncAuthorizedUidsInternal(vault.id, vault.memberUids);
   };
 
+  const familySettings = useMemo<FamilySettingsPayload>(() => {
+    if (remoteSettings) return remoteSettings;
+    const hasLegacy2026Data = ledgerEntries.some(
+      (e) => e.member === 'Pedro' || e.member === 'Alice' || e.category.startsWith('ALICE')
+    );
+    return buildDefaultFamilySettings({
+      seed2026Pdf: hasLegacy2026Data,
+      primaryMemberName: userIndex?.displayLabel || user?.displayName?.split(' ')[0] || 'Titular 1',
+    });
+  }, [remoteSettings, ledgerEntries, userIndex?.displayLabel, user?.displayName]);
+
   const unreadNotificationsCount = useMemo(() => {
     if (!user) return 0;
     return notifications.filter((n) => !n.readByUids.includes(user.uid)).length;
@@ -1166,6 +1294,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     shoppingItems,
     calendarEvents,
     notifications,
+    familySettings,
     unreadNotificationsCount,
     liveToast,
     dismissLiveToast: () => setLiveToast(null),
@@ -1177,6 +1306,8 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     lockVault,
     createInviteCode,
     updateEmergencyTargetMonths,
+    updateFamilyName,
+    saveFamilySettings,
     addLedgerEntry,
     updateLedgerEntry,
     deleteLedgerEntry,

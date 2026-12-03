@@ -188,6 +188,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidFamilySettings(data, familyId, settingId) {
+      return data.keys().hasAll(['id', 'familyId', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.id == settingId
+        && data.familyId == familyId
+        && isValidId(data.id)
+        && isValidId(data.familyId)
+        && isValidId(data.createdBy)
+        && isBoundedUidList(data.authorizedUids)
+        && isValidEncryptedEnvelope(data, 32768)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // 1. Owner-only user vault pointer (PII isolation)
@@ -443,6 +457,33 @@ service cloud.firestore {
           && isFamilyMember(familyId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids', 'authorizedUids', 'updatedAt']);
         allow delete: if isValidId(familyId) && isValidId(notifId) && isFamilyMember(familyId);
+      }
+
+      // 3g. Encrypted Family Settings (custom members, categories, shopping lists, texts)
+      match /settings/{settingId} {
+        allow get: if isValidId(familyId) && isValidId(settingId) && isFamilyMember(familyId);
+        allow list: if isSignedIn() && request.auth.uid in existing().authorizedUids;
+        allow create: if isValidId(familyId)
+          && isValidId(settingId)
+          && isSignedIn()
+          && isValidFamilySettings(incoming(), familyId, settingId)
+          && incoming().createdBy == request.auth.uid
+          && request.auth.uid in incoming().authorizedUids
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+        allow update: if isValidId(familyId)
+          && isValidId(settingId)
+          && isSignedIn()
+          && isValidFamilySettings(incoming(), familyId, settingId)
+          && incoming().id == existing().id
+          && incoming().familyId == existing().familyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['encryptedPayload', 'iv', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(familyId) && isValidId(settingId) && isFamilyMember(familyId);
       }
     }
   }

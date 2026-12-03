@@ -5,8 +5,8 @@ import {
   Lock,
   Moon,
   Repeat,
-  Shield,
   ShoppingCart,
+  SlidersHorizontal,
   Sun,
   Wallet,
   X,
@@ -14,6 +14,7 @@ import {
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FamilyVaultProvider, useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { AuthOnboardingView } from '@/src/components/AuthOnboardingView';
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { FinancesView } from '@/src/components/FinancesView';
 import { RecurringBudgetsView } from '@/src/components/RecurringBudgetsView';
 import { ShoppingListView } from '@/src/components/ShoppingListView';
@@ -25,12 +26,18 @@ import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 
 type AppTab = 'finances' | 'recurring' | 'shopping' | 'calendar' | 'security';
 
-const NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'finances', label: 'Finanças & Orçamento', shortLabel: 'Finanças', icon: Wallet },
-  { id: 'recurring', label: 'Orçamentos Recorrentes', shortLabel: 'Recorrentes', icon: Repeat },
-  { id: 'shopping', label: 'Lista de Compras', shortLabel: 'Compras', icon: ShoppingCart },
-  { id: 'calendar', label: 'Calendário Familiar', shortLabel: 'Calendário', icon: Calendar },
-  { id: 'security', label: 'Segurança & Partilha', shortLabel: 'Segurança', icon: Shield },
+const NAV_ITEMS: Array<{
+  id: AppTab;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accentClass: string;
+}> = [
+  { id: 'finances', label: 'Finanças & Orçamento', shortLabel: 'Finanças', icon: Wallet, accentClass: 'text-[#283E63] dark:text-[#7CE0BD]' },
+  { id: 'recurring', label: 'Orçamentos Recorrentes', shortLabel: 'Recorrentes', icon: Repeat, accentClass: 'text-[#158060] dark:text-[#7CE0BD]' },
+  { id: 'shopping', label: 'Lista de Compras', shortLabel: 'Compras', icon: ShoppingCart, accentClass: 'text-amber-600 dark:text-amber-400' },
+  { id: 'calendar', label: 'Calendário Familiar', shortLabel: 'Calendário', icon: Calendar, accentClass: 'text-rose-600 dark:text-rose-400' },
+  { id: 'security', label: 'Definições & Partilha', shortLabel: 'Definições', icon: SlidersHorizontal, accentClass: 'text-sky-700 dark:text-sky-400' },
 ];
 
 const WorkspaceShell: React.FC = () => {
@@ -38,6 +45,7 @@ const WorkspaceShell: React.FC = () => {
     user,
     vault,
     isUnlocked,
+    familySettings,
     unreadNotificationsCount,
     liveToast,
     dismissLiveToast,
@@ -45,8 +53,8 @@ const WorkspaceShell: React.FC = () => {
   } = useFamilyVault();
 
   const [activeTab, setActiveTab] = useState<AppTab>('finances');
-  const [selectedYear, setSelectedYear] = useState(2026);
-  const [selectedMonth, setSelectedMonth] = useState(12);
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1);
   const [notifOpen, setNotifOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -82,19 +90,24 @@ const WorkspaceShell: React.FC = () => {
   const currentNav = NAV_ITEMS.find((i) => i.id === activeTab)!;
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col lg:flex-row">
-      {/* Minimalist Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 border-r border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#0C0C0E]">
-        <div className="px-6 py-6 border-b border-zinc-100 dark:border-zinc-800/70">
-          <span className="font-display text-base font-semibold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap">
-            LarSeguro
-          </span>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+    <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] text-[#162640] dark:text-slate-100 flex flex-col lg:flex-row">
+      {/* Navy & Mint Minimalist Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/80 dark:border-slate-800/90 bg-white dark:bg-[#101A2B]">
+        <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800/80">
+          <p className="text-xs font-semibold text-[#158060] dark:text-[#7CE0BD] truncate">
+            {familySettings.texts.sidebarLabel || 'Espaço Familiar'}
+          </p>
+          <p className="mt-0.5 font-display text-sm font-semibold text-[#283E63] dark:text-white truncate">
             {vault.name}
           </p>
+          {familySettings.texts.tagline && (
+            <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500 truncate">
+              {familySettings.texts.tagline}
+            </p>
+          )}
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-0.5">
+        <nav className="flex-1 px-3 py-5 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -103,27 +116,27 @@ const WorkspaceShell: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition-colors whitespace-nowrap ${
+                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-medium'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50 hover:text-zinc-950 dark:hover:text-zinc-100'
+                    ? 'bg-[#283E63]/8 text-[#283E63] dark:bg-[#7CE0BD]/12 dark:text-[#7CE0BD] font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-[#283E63] dark:hover:text-slate-100'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className={`h-4 w-4 shrink-0 ${active ? item.accentClass : ''}`} />
                 <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/70 space-y-2">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
           <PWAInstallButton />
           <button
             type="button"
             onClick={lockVault}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
+            className="w-full flex items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
-            <Lock className="h-3.5 w-3.5" />
+            <Lock className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
             Bloquear Cofre
           </button>
         </div>
@@ -131,18 +144,15 @@ const WorkspaceShell: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-60 flex flex-col min-h-screen">
-        {/* Clean Minimalist Top Bar */}
-        <header className="sticky top-0 z-30 h-13 lg:h-16 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-[#FAFAFA]/85 dark:bg-[#09090B]/85 backdrop-blur-md px-4 lg:px-10 flex items-center justify-between gap-4">
+        {/* Top Bar with Family Finance Logo in the Top-Right Corner */}
+        <header className="sticky top-0 z-30 h-13 lg:h-16 border-b border-slate-200/80 dark:border-slate-800/90 bg-[#F4F7FA]/85 dark:bg-[#0B1320]/85 backdrop-blur-md px-4 lg:px-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="lg:hidden font-display text-base font-semibold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap shrink-0">
-              LarSeguro
-            </span>
-            <span className="hidden lg:inline text-sm font-medium text-zinc-600 dark:text-zinc-300 truncate">
+            <span className="text-sm font-semibold text-[#283E63] dark:text-white truncate">
               {currentNav.label}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="lg:hidden">
               <PWAInstallButton />
             </div>
@@ -150,24 +160,28 @@ const WorkspaceShell: React.FC = () => {
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
               aria-label={darkMode ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
-              className="inline-flex items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors min-h-[40px] min-w-[40px]"
+              className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] p-2 text-slate-600 dark:text-slate-300 hover:text-[#283E63] dark:hover:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[40px] min-w-[40px]"
             >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-[#283E63]" />}
             </button>
             <button
               type="button"
               onClick={() => setNotifOpen(true)}
               aria-label="Abrir notificações em tempo real"
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors min-h-[40px]"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[40px]"
             >
-              <Bell className="h-3.5 w-3.5 text-zinc-700 dark:text-zinc-300" />
+              <Bell className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
               <span className="hidden sm:inline">Alertas</span>
               {unreadNotificationsCount > 0 && (
-                <span className="font-mono text-xs font-semibold text-zinc-950 dark:text-white tabular-nums">
+                <span className="font-mono text-xs font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
                   {unreadNotificationsCount}
                 </span>
               )}
             </button>
+
+            <div className="pl-2 ml-1 border-l border-slate-200 dark:border-slate-800">
+              <BrandLogo size="sm" />
+            </div>
           </div>
         </header>
 
@@ -202,10 +216,10 @@ const WorkspaceShell: React.FC = () => {
         </main>
       </div>
 
-      {/* Minimalist Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navegação principal"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0C0C0E]/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 grid grid-cols-5 items-center h-16 pb-safe"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#101A2B]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/90 grid grid-cols-5 items-center h-16 pb-safe"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -217,8 +231,8 @@ const WorkspaceShell: React.FC = () => {
               onClick={() => setActiveTab(item.id)}
               className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
                 active
-                  ? 'text-zinc-950 dark:text-white font-semibold'
-                  : 'text-zinc-400 dark:text-zinc-500'
+                  ? `${item.accentClass} font-semibold`
+                  : 'text-slate-400 dark:text-slate-500'
               }`}
             >
               <Icon className="h-4.5 w-4.5" />
@@ -230,15 +244,15 @@ const WorkspaceShell: React.FC = () => {
         })}
       </nav>
 
-      {/* Real-time Minimalist Toast */}
+      {/* Real-time Toast */}
       {liveToast && (
-        <div className="fixed top-16 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-lg">
+        <div className="fixed top-16 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[#283E63]/20 dark:border-[#7CE0BD]/30 bg-white dark:bg-[#131E30] p-4 shadow-lg">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-zinc-950 dark:text-white">
+              <p className="text-xs font-semibold text-[#283E63] dark:text-[#7CE0BD]">
                 {liveToast.title}
               </p>
-              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {liveToast.message}
               </p>
             </div>
@@ -246,7 +260,7 @@ const WorkspaceShell: React.FC = () => {
               type="button"
               onClick={dismissLiveToast}
               aria-label="Fechar aviso"
-              className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             >
               <X className="h-3.5 w-3.5" />
             </button>

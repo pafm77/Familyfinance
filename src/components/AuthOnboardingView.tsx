@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { KeyRound, Lock, ShieldCheck, UserPlus } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { KeyRound, Lock, ShieldCheck, Smartphone, UserPlus, WifiOff } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { buildDefaultFamilySettings, buildMembersFromNames } from '@/src/data/familyDefaults';
+import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const AuthOnboardingView: React.FC = () => {
@@ -19,22 +21,35 @@ export const AuthOnboardingView: React.FC = () => {
   } = useFamilyVault();
 
   const [mode, setMode] = useState<'create' | 'join'>('create');
-  const [familyName, setFamilyName] = useState('Família Machado');
-  const [displayLabel, setDisplayLabel] = useState('Pedro');
+  const [familyName, setFamilyName] = useState('');
+  const [displayLabel, setDisplayLabel] = useState('');
+  const [memberNamesInput, setMemberNamesInput] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [seed2026Pdf, setSeed2026Pdf] = useState(true);
+  const [seed2026Pdf, setSeed2026Pdf] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  useEffect(() => {
+    if (user?.displayName && !displayLabel) {
+      const firstName = user.displayName.split(' ')[0]?.trim() ?? '';
+      if (firstName) {
+        setDisplayLabel(firstName);
+      }
+    }
+  }, [user?.displayName, displayLabel]);
+
   if (!authReady || vaultLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] dark:bg-[#09090B] p-6">
-        <div className="w-full max-w-sm text-center">
-          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-zinc-200 border-t-zinc-900 dark:border-zinc-800 dark:border-t-zinc-100" />
-          <p className="mt-4 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FA] dark:bg-[#0B1320] p-6">
+        <div className="w-full max-w-sm text-center space-y-4">
+          <div className="flex justify-center">
+            <BrandLogo size="md" />
+          </div>
+          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#283E63] dark:border-slate-800 dark:border-t-[#7CE0BD]" />
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             A preparar cofre encriptado...
           </p>
         </div>
@@ -45,65 +60,79 @@ export const AuthOnboardingView: React.FC = () => {
   // Step 1: Not signed in yet
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] flex flex-col justify-between p-6 lg:p-12">
-        <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
-          <span className="font-display text-lg font-semibold tracking-tight text-zinc-950 dark:text-white">
-            LarSeguro
-          </span>
+      <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex flex-col justify-between p-6 lg:p-12">
+        <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
+          <BrandLogo size="lg" />
           <PWAInstallButton />
         </header>
 
         <main className="mx-auto my-12 grid w-full max-w-5xl grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7 space-y-6">
-            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Finanças Partilhadas · Compras · Calendário Familiar
+            <p className="text-xs font-semibold tracking-wide text-[#158060] dark:text-[#7CE0BD]">
+              Finanças Partilhadas · Listas de Compras · Calendário Sincronizado
             </p>
-            <h1 className="font-display text-3xl lg:text-4xl font-semibold tracking-tight text-zinc-950 dark:text-white text-balance leading-[1.15]">
-              Gestão familiar silenciosa, privada e sincronizada para os dois e para a Alice.
+            <h1 className="font-display text-3xl lg:text-4xl font-semibold tracking-tight text-[#162640] dark:text-white text-balance leading-[1.15]">
+              Gestão familiar tranquila, segura e adaptável à sua casa.
             </h1>
-            <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-xl">
-              Organize o orçamento de 2026, listas de compras e compromissos entre telemóvel e computador com encriptação ponta a ponta no dispositivo e acesso offline.
+            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+              Personalize nomes, categorias, listas e textos ao seu ritmo. Organize orçamento, compras e agenda entre telemóvel e computador com encriptação ponta a ponta e modo offline completo.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80">
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-5 border-t border-slate-200/80 dark:border-slate-800/80">
+              <div className="space-y-2">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#283E63]/10 dark:bg-[#283E63]/50 text-[#283E63] dark:text-[#7CE0BD]">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <h2 className="text-sm font-semibold text-[#162640] dark:text-white">
                   Encriptação E2EE
                 </h2>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   Chave AES-256-GCM derivada localmente; os dados viajam cifrados.
                 </p>
               </div>
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="space-y-2">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#85D9BB]/25 dark:bg-[#7CE0BD]/15 text-[#158060] dark:text-[#7CE0BD]">
+                  <WifiOff className="h-4 w-4" />
+                </div>
+                <h2 className="text-sm font-semibold text-[#162640] dark:text-white">
                   Modo Offline
                 </h2>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   Consulte e registe despesas sem rede; sincroniza ao voltar online.
                 </p>
               </div>
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Multiplataforma
+              <div className="space-y-2">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400">
+                  <Smartphone className="h-4 w-4" />
+                </div>
+                <h2 className="text-sm font-semibold text-[#162640] dark:text-white">
+                  Web, Android & iOS
                 </h2>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  Instalável em Web, Android e iOS com alertas em tempo real.
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Instalável no ecrã principal com alertas instantâneos entre membros.
                 </p>
               </div>
             </div>
           </div>
 
           <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111113] p-8">
-              <h2 className="font-display text-xl font-semibold text-zinc-950 dark:text-white">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#131E30] p-8 shadow-xs">
+              <div className="flex items-center justify-between">
+                <BrandLogo size="sm" />
+                <span className="text-[11px] font-medium text-[#158060] dark:text-[#7CE0BD]">
+                  Acesso Seguro
+                </span>
+              </div>
+
+              <h2 className="mt-5 font-display text-xl font-semibold text-[#162640] dark:text-white">
                 Entrar no Cofre Familiar
               </h2>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                 Autentique-se com a sua conta Google para criar ou aceder ao espaço partilhado.
               </p>
 
               {errorMsg && (
-                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
+                <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
                   {errorMsg}
                 </div>
               )}
@@ -118,21 +147,21 @@ export const AuthOnboardingView: React.FC = () => {
                     setErrorMsg(err instanceof Error ? err.message : 'Falha na autenticação Google.');
                   }
                 }}
-                className="mt-6 w-full flex items-center justify-center gap-2.5 rounded-xl bg-zinc-950 dark:bg-zinc-100 px-5 py-3 text-sm font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors min-h-[48px]"
+                className="mt-6 w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-5 py-3 text-sm font-medium text-white dark:text-[#0B1320] transition-colors min-h-[48px]"
               >
                 <Lock className="h-4 w-4" />
                 Continuar com Google
               </button>
 
-              <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Cada cônjuge utiliza a sua conta pessoal e desbloqueia o cofre com a chave secreta da família.
+              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Cada pessoa utiliza a sua conta pessoal e desbloqueia o cofre com a chave secreta partilhada.
               </p>
             </div>
           </div>
         </main>
 
-        <footer className="mx-auto w-full max-w-5xl text-xs text-zinc-400 dark:text-zinc-500">
-          LarSeguro · Orçamento Familiar 2026
+        <footer className="mx-auto w-full max-w-5xl text-xs text-slate-400 dark:text-slate-500">
+          Family Finance · Gestão Familiar Privada & Encriptada
         </footer>
       </div>
     );
@@ -161,30 +190,28 @@ export const AuthOnboardingView: React.FC = () => {
     };
 
     return (
-      <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111113] p-8">
+      <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#131E30] p-8 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              {vault.name}
-            </span>
+            <BrandLogo size="sm" />
             <button
               type="button"
               onClick={signOutUser}
-              className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+              className="text-xs text-slate-500 hover:text-[#283E63] dark:hover:text-white"
             >
               Sair
             </button>
           </div>
-          <h1 className="mt-2 font-display text-2xl font-semibold text-zinc-950 dark:text-white">
+          <h1 className="mt-5 font-display text-2xl font-semibold text-[#162640] dark:text-white">
             Desbloquear Cofre
           </h1>
-          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-            Conta: <span className="font-medium text-zinc-800 dark:text-zinc-200">{user.email}</span>
+          <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+            {vault.name} · <span className="font-medium text-slate-800 dark:text-slate-200">{user.email}</span>
           </p>
 
           <form onSubmit={handleUnlock} className="mt-6 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Chave Secreta da Família
               </label>
               <input
@@ -192,23 +219,23 @@ export const AuthOnboardingView: React.FC = () => {
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 placeholder="Palavra-passe do cofre"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:border-zinc-900 dark:focus:border-zinc-300 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
                 required
               />
             </div>
 
-            <label className="flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer">
+            <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
               <input
                 type="checkbox"
                 checked={rememberDevice}
                 onChange={(e) => setRememberDevice(e.target.checked)}
-                className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-800"
+                className="h-4 w-4 rounded border-slate-300 text-[#283E63] focus:ring-[#283E63]"
               />
               Manter desbloqueado neste dispositivo (acesso offline)
             </label>
 
             {errorMsg && (
-              <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
                 {errorMsg}
               </div>
             )}
@@ -216,7 +243,7 @@ export const AuthOnboardingView: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 dark:bg-zinc-100 py-3 text-sm font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-60 transition-colors min-h-[44px]"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] py-3 text-sm font-medium text-white dark:text-[#0B1320] disabled:opacity-60 transition-colors min-h-[44px]"
             >
               <KeyRound className="h-4 w-4" />
               {submitting ? 'A desencriptar...' : 'Desbloquear'}
@@ -242,20 +269,38 @@ export const AuthOnboardingView: React.FC = () => {
       return;
     }
 
+    const trimmedDisplay = displayLabel.trim() || 'Titular 1';
+
     setSubmitting(true);
     try {
       if (mode === 'create') {
+        const parsedMembers = memberNamesInput
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        const customSettings = buildDefaultFamilySettings({
+          seed2026Pdf,
+          customMemberNames: parsedMembers.length > 0 ? parsedMembers : undefined,
+          primaryMemberName: trimmedDisplay,
+        });
+
+        if (parsedMembers.length > 0) {
+          customSettings.members = buildMembersFromNames(parsedMembers);
+        }
+
         await createFamilyVault({
-          familyName,
-          displayLabel,
+          familyName: familyName.trim() || 'O Nosso Lar',
+          displayLabel: trimmedDisplay,
           passphrase,
           seed2026Pdf,
           rememberDevice,
+          customSettings,
         });
       } else {
         await joinFamilyWithInvite({
           inviteCode,
-          displayLabel: displayLabel || 'Cônjuge',
+          displayLabel: trimmedDisplay,
           passphrase,
           rememberDevice,
         });
@@ -268,37 +313,37 @@ export const AuthOnboardingView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] flex items-center justify-center p-6">
-      <div className="w-full max-w-lg rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111113] p-8">
+    <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex items-center justify-center p-6">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#131E30] p-8 shadow-xs">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            {user.email}
-          </span>
+          <BrandLogo size="sm" />
           <button
             type="button"
             onClick={signOutUser}
-            className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+            className="text-xs text-slate-500 hover:text-[#283E63] dark:hover:text-white"
           >
-            Sair
+            Sair ({user.email})
           </button>
         </div>
 
-        <h1 className="mt-2 font-display text-2xl font-semibold text-zinc-950 dark:text-white">
+        <h1 className="mt-5 font-display text-2xl font-semibold text-[#162640] dark:text-white">
           Configurar Cofre Familiar
         </h1>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Defina os nomes iniciais agora; pode personalizar categorias e textos depois nas Definições.
+        </p>
 
-        <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 p-1">
+        <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1">
           <button
             type="button"
             onClick={() => {
               setMode('create');
-              setDisplayLabel('Pedro');
               setErrorMsg('');
             }}
             className={`rounded-lg py-2 text-xs font-medium transition-colors ${
               mode === 'create'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900'
+                ? 'bg-white dark:bg-[#0B1320] text-[#283E63] dark:text-[#7CE0BD] shadow-xs font-semibold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
             }`}
           >
             Criar Novo Cofre
@@ -307,13 +352,12 @@ export const AuthOnboardingView: React.FC = () => {
             type="button"
             onClick={() => {
               setMode('join');
-              setDisplayLabel('Cônjuge');
               setErrorMsg('');
             }}
             className={`rounded-lg py-2 text-xs font-medium transition-colors ${
               mode === 'join'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900'
+                ? 'bg-white dark:bg-[#0B1320] text-[#283E63] dark:text-[#7CE0BD] shadow-xs font-semibold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
             }`}
           >
             Entrar com Convite
@@ -323,50 +367,66 @@ export const AuthOnboardingView: React.FC = () => {
         <form onSubmit={handleCreateOrJoin} className="mt-5 space-y-4">
           {mode === 'create' ? (
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Nome do Agregado Familiar
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Nome do Agregado / Espaço
               </label>
               <input
                 type="text"
                 value={familyName}
                 onChange={(e) => setFamilyName(e.target.value)}
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:border-zinc-900 focus:outline-none"
+                placeholder="Ex: Família Silva ou Casa Lisboa"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
                 required
               />
             </div>
           ) : (
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Código de Convite do Cônjuge
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Código de Convite
               </label>
               <input
                 type="text"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder="inv_fam_..."
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm font-mono text-zinc-900 dark:text-white focus:border-zinc-900 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
                 required
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               O seu nome no espaço familiar
             </label>
             <input
               type="text"
               value={displayLabel}
               onChange={(e) => setDisplayLabel(e.target.value)}
-              placeholder="Pedro ou Cônjuge"
-              className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:border-zinc-900 focus:outline-none"
+              placeholder="Ex: Ana ou João"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
               required
             />
           </div>
 
+          {mode === 'create' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Membros / Participantes (separados por vírgula, opcional)
+              </label>
+              <input
+                type="text"
+                value={memberNamesInput}
+                onChange={(e) => setMemberNamesInput(e.target.value)}
+                placeholder="Ex: Ana, João, Sofia, Família"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+              />
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Chave Secreta E2EE
               </label>
               <input
@@ -374,13 +434,13 @@ export const AuthOnboardingView: React.FC = () => {
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 placeholder="Mín. 6 caracteres"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:border-zinc-900 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
                 required
               />
             </div>
             {mode === 'create' && (
               <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Confirmar Chave Secreta
                 </label>
                 <input
@@ -388,7 +448,7 @@ export const AuthOnboardingView: React.FC = () => {
                   value={confirmPassphrase}
                   onChange={(e) => setConfirmPassphrase(e.target.value)}
                   placeholder="Repita a chave"
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:border-zinc-900 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
                   required
                 />
               </div>
@@ -396,34 +456,34 @@ export const AuthOnboardingView: React.FC = () => {
           </div>
 
           {mode === 'create' && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] p-3.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-xl border border-[#85D9BB]/60 dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 p-3.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={seed2026Pdf}
                 onChange={(e) => setSeed2026Pdf(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-800"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#283E63] focus:ring-[#283E63]"
               />
               <span>
-                <strong className="block text-zinc-900 dark:text-white">
-                  Importar Orçamento Familiar 2026 (PDF)
+                <strong className="block text-[#162640] dark:text-white">
+                  Importar modelo de exemplo (Orçamento 2026)
                 </strong>
-                Carrega as receitas, despesas essenciais (D1), não essenciais (D2), regras recorrentes, Alice e fundo de emergência (€ 2.649,04).
+                Opcional: pré-carrega dados anuais de demonstração com receitas, despesas, recorrentes e fundo de emergência.
               </span>
             </label>
           )}
 
-          <label className="flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer">
+          <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
             <input
               type="checkbox"
               checked={rememberDevice}
               onChange={(e) => setRememberDevice(e.target.checked)}
-              className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-800"
+              className="h-4 w-4 rounded border-slate-300 text-[#283E63] focus:ring-[#283E63]"
             />
             Guardar chave neste dispositivo para acesso offline rápido
           </label>
 
           {errorMsg && (
-            <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
               {errorMsg}
             </div>
           )}
@@ -431,13 +491,13 @@ export const AuthOnboardingView: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 dark:bg-zinc-100 py-3 text-sm font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-60 transition-colors min-h-[48px]"
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] py-3 text-sm font-medium text-white dark:text-[#0B1320] disabled:opacity-60 transition-colors min-h-[48px]"
           >
             {mode === 'create' ? <ShieldCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
             {submitting
               ? 'A encriptar e sincronizar...'
               : mode === 'create'
-              ? 'Criar Cofre 2026'
+              ? 'Criar Cofre Familiar'
               : 'Associar-me ao Cofre'}
           </button>
         </form>

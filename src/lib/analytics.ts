@@ -158,16 +158,13 @@ export function generateSmartInsights(
     }
   }
 
-  // 2. Monthly cashflow deficit or spouse salary irregularity check
+  // 2. Monthly cashflow deficit or healthy savings check
   if (current.saldo < 0) {
     insights.push({
       id: `deficit_${selectedMonth}`,
       severity: 'warning',
       title: `Saldo mensal negativo em ${monthLabel}`,
-      detail:
-        current.receitas < 2000
-          ? `Receita registada apenas de ${formatEuro(current.receitas)} (sem registo do Salário Cônjuge neste mês), gerando défice de ${formatEuro(Math.abs(current.saldo))}.`
-          : `Despesas totais (${formatEuro(current.totalDespesas)}) excederam as receitas em ${formatEuro(Math.abs(current.saldo))}.`,
+      detail: `Receita registada de ${formatEuro(current.receitas)} face a ${formatEuro(current.totalDespesas)} em despesas, gerando um défice de ${formatEuro(Math.abs(current.saldo))}.`,
       impactLabel: formatEuro(current.saldo),
     });
   } else if (current.receitas > 0 && current.taxaPoupancaPct >= 15) {
@@ -194,35 +191,33 @@ export function generateSmartInsights(
     });
   }
 
-  // 4. Annual discretionary optimization opportunities (e.g., Compras online & Tabaco)
-  const annualCatTotals = new Map<string, number>();
+  // 4. Dynamic top non-essential (D2) optimization opportunity
+  const annualNonEssentialTotals = new Map<string, number>();
   for (const e of entries) {
-    if (e.year === year && (e.group === 'D1' || e.group === 'D2')) {
-      annualCatTotals.set(e.category, (annualCatTotals.get(e.category) ?? 0) + e.amount);
+    if (e.year === year && e.group === 'D2') {
+      annualNonEssentialTotals.set(e.category, (annualNonEssentialTotals.get(e.category) ?? 0) + e.amount);
     }
   }
 
-  const onlineTotal = annualCatTotals.get('Compras online') ?? 0;
-  if (onlineTotal > 1200) {
-    insights.push({
-      id: 'online_spike_insight',
-      severity: 'warning',
-      title: 'Picos elevados em Compras online',
-      detail: `Acumulado anual de ${formatEuro(onlineTotal)} em compras online (${((onlineTotal / (overview.totalNaoEssenciais || 1)) * 100).toFixed(0)}% das despesas não essenciais). Reduzir 30% liberta ${formatEuro(onlineTotal * 0.3)}/ano para o Fundo da Alice.`,
-      impactLabel: `Poupança potencial ${formatEuro(onlineTotal * 0.3)}/ano`,
-      category: 'Compras online',
-    });
+  let topD2Category = '';
+  let topD2Total = 0;
+  for (const [cat, total] of annualNonEssentialTotals.entries()) {
+    if (total > topD2Total) {
+      topD2Total = total;
+      topD2Category = cat;
+    }
   }
 
-  const tabacoTotal = annualCatTotals.get('Tabaco') ?? 0;
-  if (tabacoTotal >= 600) {
+  if (topD2Category && topD2Total >= 300) {
+    const sharePct = overview.totalNaoEssenciais > 0 ? (topD2Total / overview.totalNaoEssenciais) * 100 : 0;
+    const potentialSavings = topD2Total * 0.25;
     insights.push({
-      id: 'tabaco_insight',
+      id: 'top_discretionary_insight',
       severity: 'warning',
-      title: 'Custo recorrente anual: Tabaco',
-      detail: `Representa ${formatEuro(tabacoTotal)} no ano (€100/mês). Reduzir metade redireciona €600/ano para o Fundo de Emergência.`,
-      impactLabel: `${formatEuro(tabacoTotal)}/ano`,
-      category: 'Tabaco',
+      title: `Maior gasto não essencial: ${topD2Category}`,
+      detail: `Acumulado anual de ${formatEuro(topD2Total)} (${sharePct.toFixed(0)}% das despesas não essenciais). Reduzir 25% liberta ${formatEuro(potentialSavings)}/ano para reservas.`,
+      impactLabel: `Poupança potencial ${formatEuro(potentialSavings)}/ano`,
+      category: topD2Category,
     });
   }
 

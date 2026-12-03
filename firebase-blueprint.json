@@ -144,6 +144,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "familyId", "createdBy", "authorizedUids", "readByUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
+    },
+    "EncryptedFamilySettings": {
+      "title": "EncryptedFamilySettings",
+      "description": "End-to-end encrypted customizable family member names, budget categories, shopping lists, and UI texts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedUids": { "type": "array" },
+        "encryptedPayload": { "type": "string", "minLength": 8, "maxLength": 32768 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "createdBy", "authorizedUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -182,6 +198,10 @@
     "/families/{familyId}/notifications/{notifId}": {
       "schema": { "$ref": "#/entities/EncryptedNotification" },
       "description": "Encrypted real-time family alerts and activity notifications."
+    },
+    "/families/{familyId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/EncryptedFamilySettings" },
+      "description": "Encrypted customizable member names, categories, shopping lists, and interface texts."
     }
   }
 }
