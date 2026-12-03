@@ -112,58 +112,97 @@ export async function verifyVaultKey(
   }
 }
 
-// Optional trusted-device persistence of the non-extractable CryptoKey in IndexedDB
-function openKeyDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(KEY_DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(KEY_STORE_NAME)) {
-        req.result.createObjectStore(KEY_STORE_NAME);
+function withTimeout<T>(promise: Promise<T>, ms = 1500): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('IndexedDB timeout')), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
       }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    );
   });
 }
 
+// Optional trusted-device persistence of the non-extractable CryptoKey in IndexedDB
+function openKeyDb(): Promise<IDBDatabase> {
+  return withTimeout(
+    new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB unavailable'));
+        return;
+      }
+      const req = indexedDB.open(KEY_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(KEY_STORE_NAME)) {
+          req.result.createObjectStore(KEY_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error ?? new Error('IndexedDB open error'));
+      req.onblocked = () => reject(new Error('IndexedDB blocked'));
+    })
+  );
+}
+
 export async function storeTrustedDeviceKey(familyId: string, key: CryptoKey): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openKeyDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(KEY_STORE_NAME, 'readwrite');
-      tx.objectStore(KEY_STORE_NAME).put(key, familyId);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    db = await openKeyDb();
+    await withTimeout(
+      new Promise<void>((resolve, reject) => {
+        const tx = db!.transaction(KEY_STORE_NAME, 'readwrite');
+        tx.objectStore(KEY_STORE_NAME).put(key, familyId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write error'));
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
+      })
+    );
   } catch {
-    // Non-fatal if IndexedDB is restricted
+    // Non-fatal if IndexedDB is restricted or slow
+  } finally {
+    db?.close();
   }
 }
 
 export async function loadTrustedDeviceKey(familyId: string): Promise<CryptoKey | null> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openKeyDb();
-    return await new Promise<CryptoKey | null>((resolve, reject) => {
-      const tx = db.transaction(KEY_STORE_NAME, 'readonly');
-      const req = tx.objectStore(KEY_STORE_NAME).get(familyId);
-      req.onsuccess = () => resolve((req.result as CryptoKey | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
+    db = await openKeyDb();
+    return await withTimeout(
+      new Promise<CryptoKey | null>((resolve, reject) => {
+        const tx = db!.transaction(KEY_STORE_NAME, 'readonly');
+        const req = tx.objectStore(KEY_STORE_NAME).get(familyId);
+        req.onsuccess = () => resolve((req.result as CryptoKey | undefined) ?? null);
+        req.onerror = () => reject(req.error ?? new Error('IndexedDB read error'));
+      })
+    );
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
 export async function clearTrustedDeviceKey(familyId: string): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openKeyDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(KEY_STORE_NAME, 'readwrite');
-      tx.objectStore(KEY_STORE_NAME).delete(familyId);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    db = await openKeyDb();
+    await withTimeout(
+      new Promise<void>((resolve, reject) => {
+        const tx = db!.transaction(KEY_STORE_NAME, 'readwrite');
+        tx.objectStore(KEY_STORE_NAME).delete(familyId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB delete error'));
+      })
+    );
   } catch {
     // Ignore cleanup errors
+  } finally {
+    db?.close();
   }
 }

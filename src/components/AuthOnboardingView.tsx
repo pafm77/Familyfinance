@@ -61,6 +61,11 @@ export const AuthOnboardingView: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    setErrorMsg('');
+    setAuthInfoMsg('');
+  }, [user?.uid]);
+
+  useEffect(() => {
     if (user?.displayName && !displayLabel) {
       const firstName = user.displayName.split(' ')[0]?.trim() ?? '';
       if (firstName) {

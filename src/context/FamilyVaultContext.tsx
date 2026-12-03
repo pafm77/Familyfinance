@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
@@ -99,6 +100,7 @@ interface FamilyVaultContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
   resetPasswordWithEmail: (email: string) => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
   signOutUser: () => Promise<void>;
   createFamilyVault: (input: CreateVaultInput) => Promise<void>;
   joinFamilyWithInvite: (input: JoinVaultInput) => Promise<void>;
@@ -156,6 +158,11 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const seenNotificationIds = useRef<Set<string>>(new Set());
   const initialNotifLoadDone = useRef(false);
   const lastSyncedMemberCount = useRef<number>(0);
+  const vaultKeyRef = useRef<CryptoKey | null>(null);
+
+  useEffect(() => {
+    vaultKeyRef.current = vaultKey;
+  }, [vaultKey]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
@@ -181,9 +188,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // Listen to user's own vault pointer
   useEffect(() => {
-    if (!authReady || !user) return;
+    if (!authReady || !user?.uid) return;
     setVaultLoading(true);
-    const userRef = doc(db, 'users', user.uid);
+    const uid = user.uid;
+    const userRef = doc(db, 'users', uid);
     const unsub = onSnapshot(
       userRef,
       (snap) => {
@@ -197,15 +205,15 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       },
       (err) => {
         setVaultLoading(false);
-        handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
+        handleFirestoreError(err, OperationType.GET, `users/${uid}`);
       }
     );
     return unsub;
-  }, [authReady, user]);
+  }, [authReady, user?.uid]);
 
   // Listen to FamilyVault root doc & attempt trusted-device unlock
   useEffect(() => {
-    if (!user || !userIndex?.familyId) return;
+    if (!user?.uid || !userIndex?.familyId) return;
     const famId = userIndex.familyId;
     const famRef = doc(db, 'families', famId);
 
@@ -221,7 +229,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setVault(famData);
         setVaultLoading(false);
 
-        if (!vaultKey) {
+        if (!vaultKeyRef.current) {
           const cachedKey = await loadTrustedDeviceKey(famId);
           if (cachedKey) {
             const valid = await verifyVaultKey(cachedKey, famData.e2eeVerifier, famData.e2eeVerifierIv);
@@ -240,7 +248,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     );
 
     return unsub;
-  }, [user, userIndex?.familyId, vaultKey]);
+  }, [user?.uid, userIndex?.familyId]);
 
   // Listen to members subcollection
   useEffect(() => {
@@ -571,8 +579,23 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const cleanName = name.trim().slice(0, 80);
       if (cleanName) {
         await updateProfile(cred.user, { displayName: cleanName });
-        setUser({ ...cred.user, displayName: cleanName } as User);
+        setUser(auth.currentUser ?? cred.user);
       }
+      try {
+        await sendEmailVerification(cred.user);
+      } catch {
+        // Optional verification email: failure does not block vault onboarding
+      }
+    } catch (err) {
+      throw formatAuthError(err);
+    }
+  };
+
+  const sendVerificationEmail = async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('Utilizador não autenticado.');
+    try {
+      await sendEmailVerification(current);
     } catch (err) {
       throw formatAuthError(err);
     }
@@ -637,6 +660,9 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const key = await deriveVaultKey(input.passphrase, e2eeSalt);
     const { e2eeVerifier, e2eeVerifierIv } = await createKeyVerifier(key);
 
+    const cleanFamilyName = (input.familyName.trim() || 'O Nosso Lar').slice(0, 80);
+    const cleanDisplayLabel = (input.displayLabel.trim() || 'Titular 1').slice(0, 80);
+
     const batch = writeBatch(db);
     const famRef = doc(db, 'families', familyId);
     const memberRef = doc(db, 'families', familyId, 'members', user.uid);
@@ -644,7 +670,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     batch.set(famRef, {
       id: familyId,
-      name: input.familyName.trim().slice(0, 80),
+      name: cleanFamilyName,
       ownerUid: user.uid,
       memberUids: [user.uid],
       e2eeSalt,
@@ -659,14 +685,14 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       uid: user.uid,
       familyOwnerUid: user.uid,
       role: 'admin',
-      displayLabel: input.displayLabel.trim().slice(0, 80),
+      displayLabel: cleanDisplayLabel,
       joinedAt: serverTimestamp(),
     });
 
     batch.set(userRef, {
       uid: user.uid,
       familyId,
-      displayLabel: input.displayLabel.trim().slice(0, 80),
+      displayLabel: cleanDisplayLabel,
       updatedAt: serverTimestamp(),
     });
 
@@ -679,14 +705,13 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (input.rememberDevice) {
       await storeTrustedDeviceKey(familyId, key);
     }
-    setVaultKey(key);
 
     // Encrypt and persist custom family settings (members, categories, shopping lists, texts)
     const initialSettings =
       input.customSettings ??
       buildDefaultFamilySettings({
         seed2026Pdf: input.seed2026Pdf,
-        primaryMemberName: input.displayLabel.trim(),
+        primaryMemberName: cleanDisplayLabel,
       });
     const settingsEnv = await encryptJson<FamilySettingsPayload>(key, initialSettings);
     try {
@@ -700,10 +725,31 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      setRemoteSettings(initialSettings);
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `families/${familyId}/settings/preferences`);
     }
+
+    const nextUserIndex: UserVaultIndex = {
+      uid: user.uid,
+      familyId,
+      displayLabel: cleanDisplayLabel,
+    };
+    const nextVault: FamilyVault = {
+      id: familyId,
+      name: cleanFamilyName,
+      ownerUid: user.uid,
+      memberUids: [user.uid],
+      e2eeSalt,
+      e2eeVerifier,
+      e2eeVerifierIv,
+      emergencyFundTargetMonths: 6,
+    };
+    const nextMember: FamilyMember = {
+      uid: user.uid,
+      familyOwnerUid: user.uid,
+      role: 'admin',
+      displayLabel: cleanDisplayLabel,
+    };
 
     if (input.seed2026Pdf) {
       // Encrypt and write 2026 PDF budget rows in batches
@@ -823,6 +869,14 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
     }
+
+    // Immediately hydrate state so the UI advances reliably even if an earlier listener failed
+    setRemoteSettings(initialSettings);
+    setMembers([nextMember]);
+    setUserIndex(nextUserIndex);
+    setVault(nextVault);
+    setVaultKey(key);
+    setVaultLoading(false);
   };
 
   const joinFamilyWithInvite = async (input: JoinVaultInput) => {
@@ -838,12 +892,14 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       throw new Error('Este código de convite já foi utilizado.');
     }
 
+    const cleanDisplayLabel = (input.displayLabel.trim() || 'Membro').slice(0, 80);
+
     const batch = writeBatch(db);
     batch.set(doc(db, 'families', invite.familyId, 'members', user.uid), {
       uid: user.uid,
       familyOwnerUid: invite.createdBy,
       role: 'partner',
-      displayLabel: input.displayLabel.trim().slice(0, 80),
+      displayLabel: cleanDisplayLabel,
       inviteCode: code,
       joinedAt: serverTimestamp(),
     });
@@ -855,7 +911,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     batch.set(doc(db, 'users', user.uid), {
       uid: user.uid,
       familyId: invite.familyId,
-      displayLabel: input.displayLabel.trim().slice(0, 80),
+      displayLabel: cleanDisplayLabel,
       updatedAt: serverTimestamp(),
     });
 
@@ -865,10 +921,18 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       handleFirestoreError(err, OperationType.WRITE, `invites/${code}`);
     }
 
+    setUserIndex({
+      uid: user.uid,
+      familyId: invite.familyId,
+      displayLabel: cleanDisplayLabel,
+    });
+
     // Fetch vault to verify and unlock E2EE passphrase
     const famSnap = await getDoc(doc(db, 'families', invite.familyId));
     if (famSnap.exists()) {
       const fam = famSnap.data() as FamilyVault;
+      setVault(fam);
+      setVaultLoading(false);
       const derived = await deriveVaultKey(input.passphrase, fam.e2eeSalt);
       const valid = await verifyVaultKey(derived, fam.e2eeVerifier, fam.e2eeVerifierIv);
       if (valid) {
@@ -1367,6 +1431,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     signInWithEmail,
     registerWithEmail,
     resetPasswordWithEmail,
+    sendVerificationEmail,
     signOutUser,
     createFamilyVault,
     joinFamilyWithInvite,

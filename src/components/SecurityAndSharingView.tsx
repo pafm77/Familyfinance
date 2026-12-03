@@ -50,6 +50,7 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     familySettings,
     lockVault,
     signOutUser,
+    sendVerificationEmail,
     createInviteCode,
     syncPartnerPermissions,
     updateEmergencyTargetMonths,
@@ -61,6 +62,8 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
   const [inviteCode, setInviteCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
+  const [verifyMsg, setVerifyMsg] = useState('');
+  const [sendingVerify, setSendingVerify] = useState(false);
   const [notifPermission, setNotifPermission] = useState<string>(
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
@@ -111,6 +114,21 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     if (typeof Notification === 'undefined') return;
     const res = await Notification.requestPermission();
     setNotifPermission(res);
+  };
+
+  const handleSendVerification = async () => {
+    setSendingVerify(true);
+    setVerifyMsg('');
+    try {
+      await sendVerificationEmail();
+      setVerifyMsg('E-mail de verificação enviado. Verifique também a pasta de Spam.');
+    } catch (err) {
+      setVerifyMsg(
+        err instanceof Error ? err.message : 'Não foi possível enviar o e-mail de verificação.'
+      );
+    } finally {
+      setSendingVerify(false);
+    }
   };
 
   const handleAddMember = () => {
@@ -621,10 +639,31 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
                 {isOnline ? 'Online · Sincronizado' : 'Offline · Cache local'}
               </strong>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>Conta</span>
-              <strong className="font-medium text-[#162640] dark:text-white">{user?.email}</strong>
+              <strong className="font-medium text-[#162640] dark:text-white truncate">{user?.email}</strong>
             </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>E-mail</span>
+              {user?.emailVerified ? (
+                <strong className="font-medium text-[#158060] dark:text-[#7CE0BD]">Verificado</strong>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Não verificado (opcional)</span>
+                  <button
+                    type="button"
+                    onClick={handleSendVerification}
+                    disabled={sendingVerify}
+                    className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-[#283E63] dark:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {sendingVerify ? 'A enviar...' : 'Enviar e-mail'}
+                  </button>
+                </div>
+              )}
+            </div>
+            {verifyMsg && (
+              <p className="text-[11px] text-[#158060] dark:text-[#7CE0BD]">{verifyMsg}</p>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80">
