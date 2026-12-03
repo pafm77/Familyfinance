@@ -1,5 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
 import {
   arrayUnion,
   collection,
@@ -15,7 +23,7 @@ import {
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   clearTrustedDeviceKey,
   createKeyVerifier,
@@ -88,7 +96,9 @@ interface FamilyVaultContextValue {
   unreadNotificationsCount: number;
   liveToast: FamilyNotification | null;
   dismissLiveToast: () => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  resetPasswordWithEmail: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   createFamilyVault: (input: CreateVaultInput) => Promise<void>;
   joinFamilyWithInvite: (input: JoinVaultInput) => Promise<void>;
@@ -522,8 +532,64 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
   }, [user, vault?.id, vaultKey]);
 
-  const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+  const formatAuthError = (err: unknown): Error => {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+    switch (code) {
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return new Error('E-mail ou palavra-passe incorretos.');
+      case 'auth/invalid-email':
+        return new Error('Endereço de e-mail inválido.');
+      case 'auth/email-already-in-use':
+        return new Error('Este endereço de e-mail já se encontra registado.');
+      case 'auth/weak-password':
+        return new Error('A palavra-passe é demasiado fraca. Utilize pelo menos 8 caracteres.');
+      case 'auth/too-many-requests':
+        return new Error('Demasiadas tentativas seguidas. Aguarde alguns minutos antes de tentar novamente.');
+      case 'auth/operation-not-allowed':
+        return new Error(
+          'O método E-mail/Palavra-passe ainda não está ativado na Consola Firebase deste projeto.'
+        );
+      default:
+        return new Error('Não foi possível concluir a autenticação. Verifique os dados e tente novamente.');
+    }
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      throw formatAuthError(err);
+    }
+  };
+
+  const registerWithEmail = async (name: string, email: string, password: string) => {
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cleanName = name.trim().slice(0, 80);
+      if (cleanName) {
+        await updateProfile(cred.user, { displayName: cleanName });
+        setUser({ ...cred.user, displayName: cleanName } as User);
+      }
+    } catch (err) {
+      throw formatAuthError(err);
+    }
+  };
+
+  const resetPasswordWithEmail = async (email: string) => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'auth/user-not-found') {
+        // Avoid user enumeration
+        return;
+      }
+      throw formatAuthError(err);
+    }
   };
 
   const signOutUser = async () => {
@@ -1298,7 +1364,9 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     unreadNotificationsCount,
     liveToast,
     dismissLiveToast: () => setLiveToast(null),
-    signInWithGoogle,
+    signInWithEmail,
+    registerWithEmail,
+    resetPasswordWithEmail,
     signOutUser,
     createFamilyVault,
     joinFamilyWithInvite,

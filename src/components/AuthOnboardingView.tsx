@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Lock, ShieldCheck, Smartphone, UserPlus, WifiOff } from 'lucide-react';
+import { KeyRound, Lock, Mail, ShieldCheck, Smartphone, UserPlus, WifiOff } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { buildDefaultFamilySettings, buildMembersFromNames } from '@/src/data/familyDefaults';
 import { BrandLogo } from './BrandLogo';
@@ -13,13 +13,24 @@ export const AuthOnboardingView: React.FC = () => {
     userIndex,
     vault,
     isUnlocked,
-    signInWithGoogle,
+    signInWithEmail,
+    registerWithEmail,
+    resetPasswordWithEmail,
     signOutUser,
     createFamilyVault,
     joinFamilyWithInvite,
     unlockVault,
   } = useFamilyVault();
 
+  // Step 1: Email / Password Login & Registration state
+  const [authTab, setAuthTab] = useState<'login' | 'register' | 'reset'>('login');
+  const [accountName, setAccountName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [authInfoMsg, setAuthInfoMsg] = useState('');
+
+  // Step 2 & 3: Vault unlock / onboarding state
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [familyName, setFamilyName] = useState('');
   const [displayLabel, setDisplayLabel] = useState('');
@@ -57,8 +68,68 @@ export const AuthOnboardingView: React.FC = () => {
     );
   }
 
-  // Step 1: Not signed in yet
+  // Step 1: Not signed in yet -> Email & Password Login / Register
   if (!user) {
+    const handleEmailAuth = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setErrorMsg('');
+      setAuthInfoMsg('');
+
+      const cleanEmail = email.trim();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setErrorMsg('Introduza um endereço de e-mail válido.');
+        return;
+      }
+
+      if (authTab === 'reset') {
+        setSubmitting(true);
+        try {
+          await resetPasswordWithEmail(cleanEmail);
+          setAuthInfoMsg(
+            'Se existir uma conta associada a este e-mail, enviámos uma ligação para redefinir a palavra-passe.'
+          );
+        } catch (err) {
+          setErrorMsg(
+            err instanceof Error ? err.message : 'Não foi possível enviar o e-mail de recuperação.'
+          );
+        } finally {
+          setSubmitting(false);
+        }
+        return;
+      }
+
+      if (authTab === 'register') {
+        if (!accountName.trim()) {
+          setErrorMsg('Introduza o seu nome.');
+          return;
+        }
+        if (password.length < 8) {
+          setErrorMsg('A palavra-passe da conta deve ter pelo menos 8 caracteres.');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMsg('As palavras-passe introduzidas não coincidem.');
+          return;
+        }
+      } else if (password.length < 6) {
+        setErrorMsg('Introduza a palavra-passe da sua conta.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        if (authTab === 'register') {
+          await registerWithEmail(accountName, cleanEmail, password);
+        } else {
+          await signInWithEmail(cleanEmail, password);
+        }
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Falha na autenticação.');
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
     return (
       <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex flex-col justify-between p-6 lg:p-12">
         <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
@@ -66,7 +137,7 @@ export const AuthOnboardingView: React.FC = () => {
           <PWAInstallButton />
         </header>
 
-        <main className="mx-auto my-12 grid w-full max-w-5xl grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center">
+        <main className="mx-auto my-10 grid w-full max-w-5xl grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7 space-y-6">
             <p className="text-xs font-semibold tracking-wide text-[#158060] dark:text-[#7CE0BD]">
               Finanças Partilhadas · Listas de Compras · Calendário Sincronizado
@@ -120,41 +191,193 @@ export const AuthOnboardingView: React.FC = () => {
               <div className="flex items-center justify-between">
                 <BrandLogo size="sm" />
                 <span className="text-[11px] font-medium text-[#158060] dark:text-[#7CE0BD]">
-                  Acesso Seguro
+                  E-mail & Password
                 </span>
               </div>
 
               <h2 className="mt-5 font-display text-xl font-semibold text-[#162640] dark:text-white">
-                Entrar no Cofre Familiar
+                {authTab === 'register'
+                  ? 'Criar Conta Familiar'
+                  : authTab === 'reset'
+                  ? 'Recuperar Palavra-passe'
+                  : 'Entrar no Cofre Familiar'}
               </h2>
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                Autentique-se com a sua conta Google para criar ou aceder ao espaço partilhado.
+              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+                {authTab === 'register'
+                  ? 'Registe-se com o seu e-mail para criar ou aderir a um espaço familiar.'
+                  : authTab === 'reset'
+                  ? 'Indique o seu e-mail para receber uma ligação de recuperação.'
+                  : 'Aceda com o seu e-mail e palavra-passe.'}
               </p>
 
-              {errorMsg && (
-                <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
-                  {errorMsg}
+              {authTab !== 'reset' && (
+                <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('login');
+                      setErrorMsg('');
+                      setAuthInfoMsg('');
+                    }}
+                    className={`rounded-lg py-2 text-xs font-medium transition-colors ${
+                      authTab === 'login'
+                        ? 'bg-white dark:bg-[#0B1320] text-[#283E63] dark:text-[#7CE0BD] shadow-xs font-semibold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Entrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('register');
+                      setErrorMsg('');
+                      setAuthInfoMsg('');
+                    }}
+                    className={`rounded-lg py-2 text-xs font-medium transition-colors ${
+                      authTab === 'register'
+                        ? 'bg-white dark:bg-[#0B1320] text-[#283E63] dark:text-[#7CE0BD] shadow-xs font-semibold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Criar Conta
+                  </button>
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={async () => {
-                  setErrorMsg('');
-                  try {
-                    await signInWithGoogle();
-                  } catch (err) {
-                    setErrorMsg(err instanceof Error ? err.message : 'Falha na autenticação Google.');
-                  }
-                }}
-                className="mt-6 w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-5 py-3 text-sm font-medium text-white dark:text-[#0B1320] transition-colors min-h-[48px]"
-              >
-                <Lock className="h-4 w-4" />
-                Continuar com Google
-              </button>
+              <form onSubmit={handleEmailAuth} className="mt-5 space-y-4">
+                {authTab === 'register' && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      O seu nome
+                    </label>
+                    <input
+                      type="text"
+                      value={accountName}
+                      onChange={(e) => setAccountName(e.target.value)}
+                      placeholder="Ex: Ana Silva"
+                      autoComplete="name"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+                      required
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Endereço de e-mail
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nome@exemplo.pt"
+                      autoComplete="email"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] pl-10 pr-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {authTab !== 'reset' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Palavra-passe
+                      </label>
+                      {authTab === 'login' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthTab('reset');
+                            setErrorMsg('');
+                            setAuthInfoMsg('');
+                          }}
+                          className="text-[11px] font-medium text-[#283E63] dark:text-[#7CE0BD] hover:underline"
+                        >
+                          Esqueceu-se?
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={authTab === 'register' ? 'Mínimo 8 caracteres' : '••••••••'}
+                      autoComplete={authTab === 'register' ? 'new-password' : 'current-password'}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+                      required
+                    />
+                  </div>
+                )}
+
+                {authTab === 'register' && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Confirmar palavra-passe
+                    </label>
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repita a palavra-passe"
+                      autoComplete="new-password"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+                      required
+                    />
+                  </div>
+                )}
+
+                {errorMsg && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
+                    {errorMsg}
+                  </div>
+                )}
+
+                {authInfoMsg && (
+                  <div className="rounded-lg border border-[#85D9BB] bg-[#85D9BB]/15 dark:border-[#7CE0BD]/30 dark:bg-[#7CE0BD]/10 p-3 text-xs text-[#162640] dark:text-[#7CE0BD]">
+                    {authInfoMsg}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-5 py-3 text-sm font-medium text-white dark:text-[#0B1320] disabled:opacity-60 transition-colors min-h-[48px]"
+                >
+                  {authTab === 'register' ? (
+                    <UserPlus className="h-4 w-4" />
+                  ) : (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  {submitting
+                    ? 'A autenticar...'
+                    : authTab === 'register'
+                    ? 'Criar Conta'
+                    : authTab === 'reset'
+                    ? 'Enviar Ligação de Recuperação'
+                    : 'Entrar'}
+                </button>
+
+                {authTab === 'reset' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('login');
+                      setErrorMsg('');
+                      setAuthInfoMsg('');
+                    }}
+                    className="w-full text-center text-xs font-medium text-slate-500 hover:text-[#283E63] dark:text-slate-400 dark:hover:text-white"
+                  >
+                    Voltar ao início de sessão
+                  </button>
+                )}
+              </form>
 
               <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Cada pessoa utiliza a sua conta pessoal e desbloqueia o cofre com a chave secreta partilhada.
+                Cada membro utiliza o seu e-mail e palavra-passe pessoal, desbloqueando o cofre com a chave secreta partilhada.
               </p>
             </div>
           </div>
