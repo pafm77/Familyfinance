@@ -128,6 +128,7 @@ interface FamilyVaultContextValue {
   pushFamilyNotification: (title: string, message: string, kind: NotificationKind) => Promise<void>;
   syncPartnerPermissions: () => Promise<number>;
   clearAllMonthlyEntries: () => Promise<number>;
+  copyPreviousMonthEntries: (targetYear: number, targetMonth: number) => Promise<number>;
 }
 
 const FamilyVaultContext = createContext<FamilyVaultContextValue | null>(null);
@@ -1205,6 +1206,63 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return rulesToApply.length;
   };
 
+  const copyPreviousMonthEntries = async (
+    targetYear: number,
+    targetMonth: number
+  ): Promise<number> => {
+    if (!user || !vault || !vaultKey) return 0;
+    const prevMonth = targetMonth === 1 ? 12 : targetMonth - 1;
+    const prevYear = targetMonth === 1 ? targetYear - 1 : targetYear;
+    const sourceEntries = ledgerEntries.filter(
+      (e) => e.year === prevYear && e.month === prevMonth
+    );
+    if (sourceEntries.length === 0) return 0;
+
+    let copied = 0;
+    for (let i = 0; i < sourceEntries.length; i += 250) {
+      const chunk = sourceEntries.slice(i, i + 250);
+      const batch = writeBatch(db);
+      for (const src of chunk) {
+        const entryId = generateSecureId('ldg');
+        const env = await encryptJson<LedgerEntryPayload>(vaultKey, {
+          category: src.category,
+          amount: src.amount,
+          member: src.member,
+          notes: src.notes,
+          recurringId: src.recurringId,
+        });
+        batch.set(doc(db, 'families', vault.id, 'ledger', entryId), {
+          id: entryId,
+          familyId: vault.id,
+          year: targetYear,
+          month: targetMonth,
+          group: src.group,
+          createdBy: user.uid,
+          authorizedUids: vault.memberUids.slice(0, 5),
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        copied++;
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/ledger`);
+      }
+    }
+
+    if (copied > 0) {
+      await pushFamilyNotification(
+        'Mês anterior copiado',
+        `${copied} lançamento(s) copiado(s) de ${String(prevMonth).padStart(2, '0')}/${prevYear} para ${String(targetMonth).padStart(2, '0')}/${targetYear}.`,
+        'sistema'
+      );
+    }
+    return copied;
+  };
+
   const addShoppingItem = async (payload: ShoppingItemPayload) => {
     if (!user || !vault || !vaultKey) return;
     const itemId = generateSecureId('shp');
@@ -1477,6 +1535,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     pushFamilyNotification,
     syncPartnerPermissions,
     clearAllMonthlyEntries,
+    copyPreviousMonthEntries,
   };
 
   return <FamilyVaultContext.Provider value={value}>{children}</FamilyVaultContext.Provider>;

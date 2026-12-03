@@ -20,12 +20,29 @@ export interface FamilyTextsConfig {
   reportNote: string;
 }
 
+export interface SavingsGoal {
+  id: string;
+  title: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate?: string;
+  notes?: string;
+}
+
+export interface InitialBalancesConfig {
+  emergencyFund: number;
+  longTermInvestments: number;
+}
+
 export interface FamilySettingsPayload {
   members: FamilyCustomMember[];
   categories: Record<LedgerGroup, string[]>;
   shoppingLists: string[];
   texts: FamilyTextsConfig;
   categoriesVerified?: boolean;
+  categoryBudgets?: Record<string, number>;
+  initialBalances?: InitialBalancesConfig;
+  savingsGoals?: SavingsGoal[];
 }
 
 export interface UserVaultIndex {

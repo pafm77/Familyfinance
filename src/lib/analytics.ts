@@ -1,4 +1,9 @@
-import type { LedgerEntry, RecurringRule, SmartInsight } from '@/src/types/family';
+import type {
+  InitialBalancesConfig,
+  LedgerEntry,
+  RecurringRule,
+  SmartInsight,
+} from '@/src/types/family';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 
 export function formatEuro(value: number): string {
@@ -72,7 +77,11 @@ export interface AnnualOverview {
   investimentoLongoPrazoAtual: number;
 }
 
-export function computeAnnualOverview(entries: LedgerEntry[], year: number): AnnualOverview {
+export function computeAnnualOverview(
+  entries: LedgerEntry[],
+  year: number,
+  initialBalances?: InitialBalancesConfig
+): AnnualOverview {
   const months: MonthlySummary[] = [];
   for (let m = 1; m <= 12; m++) {
     months.push(computeMonthlySummary(entries, year, m));
@@ -86,11 +95,11 @@ export function computeAnnualOverview(entries: LedgerEntry[], year: number): Ann
   const activeMonths = months.filter((m) => m.essenciais > 0).length || 12;
   const mediaMensalEssencial = totalEssenciais / activeMonths;
 
-  let fundoEmergenciaAtual = 0;
-  let investimentoLongoPrazoAtual = 0;
+  let fundoEmergenciaAtual = initialBalances?.emergencyFund ?? 0;
+  let investimentoLongoPrazoAtual = initialBalances?.longTermInvestments ?? 0;
 
   for (const e of entries) {
-    if (e.year === year && e.group === 'RESERVA') {
+    if (e.year <= year && e.group === 'RESERVA') {
       if (e.category.toLowerCase().includes('emergência')) {
         fundoEmergenciaAtual += e.amount;
       } else {
@@ -113,19 +122,73 @@ export function computeAnnualOverview(entries: LedgerEntry[], year: number): Ann
   };
 }
 
+export interface MemberFinancialBreakdown {
+  member: string;
+  receitas: number;
+  essenciais: number;
+  naoEssenciais: number;
+  despesas: number;
+  reservas: number;
+}
+
+export function computeMemberBreakdowns(
+  entries: LedgerEntry[],
+  configuredMemberNames: string[]
+): MemberFinancialBreakdown[] {
+  const map = new Map<string, MemberFinancialBreakdown>();
+
+  const ensure = (name: string): MemberFinancialBreakdown => {
+    const clean = name.trim() || 'Família';
+    const existing = map.get(clean);
+    if (existing) return existing;
+    const item: MemberFinancialBreakdown = {
+      member: clean,
+      receitas: 0,
+      essenciais: 0,
+      naoEssenciais: 0,
+      despesas: 0,
+      reservas: 0,
+    };
+    map.set(clean, item);
+    return item;
+  };
+
+  for (const name of configuredMemberNames) {
+    ensure(name);
+  }
+
+  for (const e of entries) {
+    const row = ensure(e.member);
+    if (e.group === 'R') row.receitas += e.amount;
+    else if (e.group === 'D1') {
+      row.essenciais += e.amount;
+      row.despesas += e.amount;
+    } else if (e.group === 'D2') {
+      row.naoEssenciais += e.amount;
+      row.despesas += e.amount;
+    } else if (e.group === 'RESERVA') {
+      row.reservas += e.amount;
+    }
+  }
+
+  return Array.from(map.values());
+}
+
 export function generateSmartInsights(
   entries: LedgerEntry[],
   recurringRules: RecurringRule[],
   year: number,
   selectedMonth: number,
-  emergencyFundTargetMonths: number
+  emergencyFundTargetMonths: number,
+  categoryBudgets?: Record<string, number>,
+  initialBalances?: InitialBalancesConfig
 ): SmartInsight[] {
   const insights: SmartInsight[] = [];
-  const overview = computeAnnualOverview(entries, year);
+  const overview = computeAnnualOverview(entries, year, initialBalances);
   const current = overview.months[selectedMonth - 1];
   const monthLabel = MONTH_NAMES_PT[selectedMonth - 1];
 
-  // 1. Cap breach checks against recurring rules for the selected month
+  // 1. Cap breach checks against recurring rules and category budgets for the selected month
   const spentByCategory = new Map<string, number>();
   for (const e of current.entries) {
     if (e.group === 'D1' || e.group === 'D2') {
@@ -133,10 +196,13 @@ export function generateSmartInsights(
     }
   }
 
+  const alertedCategories = new Set<string>();
+
   for (const rule of recurringRules) {
     if (!rule.active || !rule.monthlyCap || (rule.group !== 'D1' && rule.group !== 'D2')) continue;
     const spent = spentByCategory.get(rule.category) ?? 0;
     if (spent > rule.monthlyCap) {
+      alertedCategories.add(rule.category);
       const diff = spent - rule.monthlyCap;
       insights.push({
         id: `cap_over_${rule.id}`,
@@ -147,6 +213,7 @@ export function generateSmartInsights(
         category: rule.category,
       });
     } else if (spent > rule.monthlyCap * 0.85 && spent > 0) {
+      alertedCategories.add(rule.category);
       insights.push({
         id: `cap_near_${rule.id}`,
         severity: 'warning',
@@ -155,6 +222,33 @@ export function generateSmartInsights(
         impactLabel: `Resta ${formatEuro(rule.monthlyCap - spent)}`,
         category: rule.category,
       });
+    }
+  }
+
+  if (categoryBudgets) {
+    for (const [category, budget] of Object.entries(categoryBudgets)) {
+      if (!budget || budget <= 0 || alertedCategories.has(category)) continue;
+      const spent = spentByCategory.get(category) ?? 0;
+      if (spent > budget) {
+        const diff = spent - budget;
+        insights.push({
+          id: `budget_over_${category}`,
+          severity: 'critical',
+          title: `Orçamento ultrapassado em ${category}`,
+          detail: `Em ${monthLabel}, os gastos em "${category}" atingiram ${formatEuro(spent)}, acima do planeado de ${formatEuro(budget)}.`,
+          impactLabel: `+${formatEuro(diff)} acima`,
+          category,
+        });
+      } else if (spent >= budget * 0.85 && spent > 0) {
+        insights.push({
+          id: `budget_near_${category}`,
+          severity: 'warning',
+          title: `${category} próximo do orçamento`,
+          detail: `Já utilizou ${Math.round((spent / budget) * 100)}% do orçamento mensal (${formatEuro(spent)} de ${formatEuro(budget)}).`,
+          impactLabel: `Resta ${formatEuro(budget - spent)}`,
+          category,
+        });
+      }
     }
   }
 

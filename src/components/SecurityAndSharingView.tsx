@@ -236,12 +236,16 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
   };
 
   const handleResetDefaults = () => {
-    setDraft(
-      buildDefaultFamilySettings({
-        primaryMemberName: user?.displayName?.split(' ')[0] || 'Titular 1',
-        categoriesVerified: familySettings.categoriesVerified ?? true,
-      })
-    );
+    const base = buildDefaultFamilySettings({
+      primaryMemberName: user?.displayName?.split(' ')[0] || 'Titular 1',
+      categoriesVerified: familySettings.categoriesVerified ?? true,
+    });
+    setDraft((prev) => ({
+      ...base,
+      categoryBudgets: prev.categoryBudgets ?? {},
+      initialBalances: prev.initialBalances ?? base.initialBalances,
+      savingsGoals: prev.savingsGoals ?? [],
+    }));
   };
 
   const isOwner = user && vault && vault.ownerUid === user.uid;

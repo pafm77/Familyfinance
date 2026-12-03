@@ -169,6 +169,12 @@ export function buildDefaultFamilySettings(options?: {
     shoppingLists: [...NEUTRAL_SHOPPING_LISTS],
     texts: { ...DEFAULT_TEXTS },
     categoriesVerified: options?.categoriesVerified ?? false,
+    categoryBudgets: {},
+    initialBalances: {
+      emergencyFund: 0,
+      longTermInvestments: 0,
+    },
+    savingsGoals: [],
   };
 }
 

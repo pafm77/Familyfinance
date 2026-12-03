@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Download,
   Edit3,
   FileSpreadsheet,
@@ -23,6 +24,9 @@ import {
 } from '@/src/lib/analytics';
 import { exportAnnualCsv, exportMonthlyCsv, exportMonthlyPdf } from '@/src/lib/exporters';
 import type { FamilyMemberRole, LedgerEntry, LedgerGroup } from '@/src/types/family';
+import { CategoryBudgetsPanel } from './CategoryBudgetsPanel';
+import { SavingsGoalsAndBalancesPanel } from './SavingsGoalsAndBalancesPanel';
+import { MemberSettlementPanel } from './MemberSettlementPanel';
 
 interface FinancesViewProps {
   selectedYear: number;
@@ -45,6 +49,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     addLedgerEntry,
     updateLedgerEntry,
     deleteLedgerEntry,
+    copyPreviousMonthEntries,
   } = useFamilyVault();
 
   const defaultMemberName =
@@ -65,6 +70,8 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   const [formMember, setFormMember] = useState<FamilyMemberRole>(defaultMemberName);
   const [formNotes, setFormNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copyingPrev, setCopyingPrev] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState('');
 
   const targetMonths = vault?.emergencyFundTargetMonths ?? 6;
 
@@ -77,8 +84,8 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   }, [ledgerEntries, selectedYear]);
 
   const annual = useMemo(
-    () => computeAnnualOverview(ledgerEntries, selectedYear),
-    [ledgerEntries, selectedYear]
+    () => computeAnnualOverview(ledgerEntries, selectedYear, familySettings.initialBalances),
+    [ledgerEntries, selectedYear, familySettings.initialBalances]
   );
 
   const monthly = useMemo(
@@ -93,9 +100,19 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         recurringRules,
         selectedYear,
         selectedMonth,
-        targetMonths
+        targetMonths,
+        familySettings.categoryBudgets,
+        familySettings.initialBalances
       ),
-    [ledgerEntries, recurringRules, selectedYear, selectedMonth, targetMonths]
+    [
+      ledgerEntries,
+      recurringRules,
+      selectedYear,
+      selectedMonth,
+      targetMonths,
+      familySettings.categoryBudgets,
+      familySettings.initialBalances,
+    ]
   );
 
   const filteredEntries = useMemo(() => {
@@ -185,6 +202,24 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     }
   };
 
+  const handleCopyPreviousMonth = async () => {
+    setCopyingPrev(true);
+    setCopyFeedback('');
+    try {
+      const count = await copyPreviousMonthEntries(selectedYear, selectedMonth);
+      const prevMonth = selectedMonth === 1 ? 12 : selectedMonth - 1;
+      const prevYear = selectedMonth === 1 ? selectedYear - 1 : selectedYear;
+      setCopyFeedback(
+        count > 0
+          ? `${count} lançamento(s) copiado(s) de ${MONTH_NAMES_PT[prevMonth - 1]} ${prevYear}.`
+          : `Sem lançamentos em ${MONTH_NAMES_PT[prevMonth - 1]} ${prevYear} para copiar.`
+      );
+      setTimeout(() => setCopyFeedback(''), 5000);
+    } finally {
+      setCopyingPrev(false);
+    }
+  };
+
   const groupLabelMap: Record<LedgerGroup, string> = {
     R: 'Receita',
     D1: 'Essencial (D1)',
@@ -242,8 +277,24 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleCopyPreviousMonth}
+            disabled={copyingPrev}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 disabled:opacity-60 whitespace-nowrap shrink-0 min-h-[40px]"
+          >
+            <Copy className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            {copyingPrev ? 'A copiar...' : 'Copiar Mês Anterior'}
+          </button>
+          <button
+            type="button"
             onClick={() =>
-              exportMonthlyCsv(vault?.name ?? 'Família', ledgerEntries, selectedYear, selectedMonth)
+              exportMonthlyCsv(
+                vault?.name ?? 'Família',
+                ledgerEntries,
+                selectedYear,
+                selectedMonth,
+                familySettings.categories,
+                familySettings.categoryBudgets
+              )
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
           >
@@ -252,11 +303,20 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => exportAnnualCsv(vault?.name ?? 'Família', ledgerEntries, selectedYear)}
+            onClick={() =>
+              exportAnnualCsv(
+                vault?.name ?? 'Família',
+                ledgerEntries,
+                selectedYear,
+                familySettings.categories,
+                targetMonths,
+                familySettings.initialBalances
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
           >
             <Download className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7FA6DE]" />
-            CSV Anual
+            Excel Anual
           </button>
           <button
             type="button"
@@ -268,7 +328,10 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
                 selectedYear,
                 selectedMonth,
                 targetMonths,
-                familySettings.texts.reportNote
+                familySettings.categories,
+                familySettings.texts.reportNote,
+                familySettings.initialBalances,
+                familySettings.categoryBudgets
               )
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
@@ -286,6 +349,12 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
           </button>
         </div>
       </div>
+
+      {copyFeedback && (
+        <div className="rounded-xl border border-[#85D9BB]/60 dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 px-4 py-3 text-xs font-medium text-[#158060] dark:text-[#7CE0BD]">
+          {copyFeedback}
+        </div>
+      )}
 
       {/* Minimalist 4-Column Hairline-Divided KPI Band */}
       <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80">
@@ -615,6 +684,26 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Orçamento Planeado vs Realizado por Categoria */}
+      <CategoryBudgetsPanel
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        monthlyEntries={monthly.entries}
+      />
+
+      {/* Saldos Iniciais & Objetivos de Poupança */}
+      <SavingsGoalsAndBalancesPanel
+        totalEmergencyAccumulated={annual.fundoEmergenciaAtual}
+        totalLongTermAccumulated={annual.investimentoLongoPrazoAtual}
+      />
+
+      {/* Resumo por Membro & Acerto de Contas */}
+      <MemberSettlementPanel
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        allEntries={ledgerEntries}
+      />
 
       {/* Add / Edit Modal */}
       {showModal && (
