@@ -89,10 +89,10 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
-            Listas de Compras Partilhadas
+          <h2 className="font-display text-xl font-semibold text-zinc-950 dark:text-white">
+            Listas de Compras
           </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 tabular-nums">
             Pendentes: {formatEuro(pendingTotal)} · No carrinho: {formatEuro(checkedTotal)}
           </p>
         </div>
@@ -101,7 +101,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           <button
             type="button"
             onClick={handleCheckout}
-            className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 min-h-[44px]"
+            className="inline-flex items-center gap-2 rounded-lg bg-zinc-950 dark:bg-zinc-100 px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 whitespace-nowrap shrink-0 min-h-[44px]"
           >
             <ShoppingBag className="h-4 w-4" />
             Lançar {checkedItems.length} no Orçamento ({formatEuro(checkedTotal)})
@@ -110,24 +110,23 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       </div>
 
       {checkoutBanner && (
-        <div className="flex items-center gap-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 px-4 py-3 text-xs font-medium text-teal-900 dark:text-teal-200">
+        <div className="flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] px-4 py-3 text-xs font-medium text-zinc-900 dark:text-zinc-100">
           <Check className="h-4 w-4 shrink-0" />
           <span>{checkoutBanner}</span>
         </div>
       )}
 
-      {/* Quick Add Item Card */}
       <form
         onSubmit={handleAdd}
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5"
+        className="rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111113] p-5"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Adicionar produto (ex: Fraldas Alice, Leite, Ração...)"
-            className="lg:col-span-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white min-h-[44px]"
+            placeholder="Adicionar produto (ex: Fraldas Alice, Leite...)"
+            className="lg:col-span-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white min-h-[44px]"
             required
           />
           <select
@@ -140,7 +139,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               else if (ln === 'Alice & Farmácia') setBudgetCategory('ALICE (fraldas, roupa)');
               else if (ln === 'Casa & Animal') setBudgetCategory('Despesas com alimentação de animal doméstico');
             }}
-            className="lg:col-span-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white min-h-[44px]"
+            className="lg:col-span-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3 py-2.5 text-sm text-zinc-900 dark:text-white min-h-[44px]"
           >
             <option value="Supermercado">Supermercado</option>
             <option value="Alice & Farmácia">Alice & Farmácia</option>
@@ -151,7 +150,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             aria-label="Categoria do Orçamento"
             value={budgetCategory}
             onChange={(e) => setBudgetCategory(e.target.value)}
-            className="lg:col-span-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white min-h-[44px]"
+            className="lg:col-span-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3 py-2.5 text-sm text-zinc-900 dark:text-white min-h-[44px]"
           >
             {ALL_BUDGET_CATEGORIES.D1.map((c) => (
               <option key={c} value={c}>
@@ -164,7 +163,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             placeholder="Qtd."
-            className="lg:col-span-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-white min-h-[44px]"
+            className="lg:col-span-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3 py-2.5 text-sm text-zinc-900 dark:text-white min-h-[44px]"
           />
           <input
             type="number"
@@ -173,13 +172,13 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             value={estimatedPrice}
             onChange={(e) => setEstimatedPrice(e.target.value)}
             placeholder="€ Est."
-            className="lg:col-span-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white min-h-[44px]"
+            className="lg:col-span-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-3 py-2.5 text-sm font-mono text-zinc-900 dark:text-white min-h-[44px]"
           />
           <select
             aria-label="Responsável"
             value={assignee}
             onChange={(e) => setAssignee(e.target.value as 'Pedro' | 'Cônjuge' | 'Ambos')}
-            className="lg:col-span-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-sm text-slate-900 dark:text-white min-h-[44px]"
+            className="lg:col-span-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] px-2.5 py-2.5 text-sm text-zinc-900 dark:text-white min-h-[44px]"
           >
             <option value="Ambos">Ambos</option>
             <option value="Pedro">Pedro</option>
@@ -187,7 +186,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </select>
           <button
             type="submit"
-            className="lg:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 min-h-[44px]"
+            className="lg:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 dark:bg-zinc-100 px-3 py-2.5 text-sm font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 min-h-[44px]"
           >
             <Plus className="h-4 w-4" />
             <span className="lg:hidden">Adicionar</span>
@@ -195,18 +194,17 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
         </div>
       </form>
 
-      {/* Filter Tabs + List Rows */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-1 overflow-x-auto">
+      <div className="rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111113]">
+        <div className="p-4 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center gap-1 overflow-x-auto">
           {LIST_TABS.map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setActiveList(tab)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 activeList === tab
-                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               {tab}
@@ -214,16 +212,16 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           ))}
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              Lista vazia nesta categoria. Adicione um artigo acima.
+            <div className="p-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              Lista vazia nesta categoria.
             </div>
           ) : (
             filtered.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-3 px-4 py-3 min-h-[60px] hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                className="flex items-center justify-between gap-3 px-4 py-3 min-h-[60px] hover:bg-zinc-50/80 dark:hover:bg-zinc-900/40"
               >
                 <button
                   type="button"
@@ -231,21 +229,21 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   className="flex items-center gap-3 text-left flex-1 min-w-0 min-h-[44px]"
                 >
                   {item.checked ? (
-                    <CheckSquare className="h-5 w-5 text-teal-700 dark:text-teal-400 shrink-0" />
+                    <CheckSquare className="h-4.5 w-4.5 text-zinc-900 dark:text-zinc-100 shrink-0" />
                   ) : (
-                    <Square className="h-5 w-5 text-slate-400 shrink-0" />
+                    <Square className="h-4.5 w-4.5 text-zinc-300 dark:text-zinc-600 shrink-0" />
                   )}
                   <div className="min-w-0 flex-1">
                     <p
                       className={`text-sm font-medium truncate ${
                         item.checked
-                          ? 'line-through text-slate-400 dark:text-slate-500'
-                          : 'text-slate-900 dark:text-white'
+                          ? 'line-through text-zinc-400 dark:text-zinc-500'
+                          : 'text-zinc-900 dark:text-zinc-100'
                       }`}
                     >
                       {item.title}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-xs text-zinc-400 dark:text-zinc-500 truncate">
                       {item.listName} · {item.quantity} · {item.assignee} · {item.budgetCategory}
                     </p>
                   </div>
@@ -253,7 +251,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0">
                   {item.estimatedPrice > 0 && (
-                    <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                    <span className="font-mono text-xs font-medium text-zinc-600 dark:text-zinc-300 tabular-nums">
                       {formatEuro(item.estimatedPrice)}
                     </span>
                   )}
@@ -261,9 +259,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                     type="button"
                     onClick={() => deleteShoppingItem(item.id)}
                     aria-label={`Remover ${item.title}`}
-                    className="p-2 text-slate-400 hover:text-red-700 dark:hover:text-red-400 min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
+                    className="p-2 text-zinc-400 hover:text-red-700 dark:hover:text-red-400 min-h-[44px] min-w-[44px] inline-flex items-center justify-center"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>

@@ -11,10 +11,12 @@
   body {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    letter-spacing: -0.01em;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
 
   .font-mono {
