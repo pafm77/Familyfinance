@@ -1,0 +1,146 @@
+export type LedgerGroup = 'R' | 'D1' | 'D2' | 'RESERVA';
+
+export type FamilyMemberRole = 'Pedro' | 'Cônjuge' | 'Alice' | 'Família';
+
+export interface UserVaultIndex {
+  uid: string;
+  familyId: string;
+  displayLabel: string;
+  updatedAt?: unknown;
+}
+
+export interface FamilyVault {
+  id: string;
+  name: string;
+  ownerUid: string;
+  memberUids: string[];
+  e2eeSalt: string;
+  e2eeVerifier: string;
+  e2eeVerifierIv: string;
+  emergencyFundTargetMonths: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface FamilyMember {
+  uid: string;
+  familyOwnerUid: string;
+  role: 'admin' | 'partner';
+  displayLabel: string;
+  inviteCode?: string;
+  joinedAt?: unknown;
+}
+
+export interface LedgerEntryPayload {
+  category: string;
+  amount: number;
+  member: FamilyMemberRole;
+  notes?: string;
+  recurringId?: string;
+}
+
+export interface LedgerEntry extends LedgerEntryPayload {
+  id: string;
+  familyId: string;
+  year: number;
+  month: number;
+  group: LedgerGroup;
+  createdBy: string;
+  authorizedUids: string[];
+  createdAtMs: number;
+}
+
+export type RecurrenceFrequency = 'monthly' | 'quarterly' | 'biannual' | 'annual';
+
+export interface RecurringRulePayload {
+  category: string;
+  expectedAmount: number;
+  monthlyCap?: number;
+  dayOfMonth: number;
+  frequency: RecurrenceFrequency;
+  activeMonths: number[];
+  member: FamilyMemberRole;
+  notes?: string;
+}
+
+export interface RecurringRule extends RecurringRulePayload {
+  id: string;
+  familyId: string;
+  group: LedgerGroup;
+  active: boolean;
+  createdBy: string;
+  authorizedUids: string[];
+}
+
+export type ShoppingListName = 'Supermercado' | 'Alice & Farmácia' | 'Casa & Animal' | 'Outros';
+
+export interface ShoppingItemPayload {
+  title: string;
+  listName: ShoppingListName;
+  budgetCategory: string;
+  quantity: string;
+  estimatedPrice: number;
+  assignee: 'Pedro' | 'Cônjuge' | 'Ambos';
+  notes?: string;
+}
+
+export interface ShoppingItem extends ShoppingItemPayload {
+  id: string;
+  familyId: string;
+  checked: boolean;
+  createdBy: string;
+  authorizedUids: string[];
+  createdAtMs: number;
+}
+
+export type CalendarEventKind = 'financeiro' | 'saude' | 'escola' | 'casa' | 'lazer';
+
+export interface CalendarEventPayload {
+  title: string;
+  time: string;
+  member: FamilyMemberRole;
+  kind: CalendarEventKind;
+  location?: string;
+  notes?: string;
+  reminderMinutes: number;
+}
+
+export interface CalendarEvent extends CalendarEventPayload {
+  id: string;
+  familyId: string;
+  dateKey: string;
+  createdBy: string;
+  authorizedUids: string[];
+}
+
+export type NotificationKind = 'alerta' | 'compras' | 'calendario' | 'sistema';
+
+export interface NotificationPayload {
+  title: string;
+  message: string;
+  kind: NotificationKind;
+  authorLabel: string;
+}
+
+export interface FamilyNotification extends NotificationPayload {
+  id: string;
+  familyId: string;
+  createdBy: string;
+  authorizedUids: string[];
+  readByUids: string[];
+  createdAtMs: number;
+}
+
+export interface SmartInsight {
+  id: string;
+  severity: 'critical' | 'warning' | 'positive';
+  title: string;
+  detail: string;
+  impactLabel: string;
+  category?: string;
+}
+
+export interface EncryptedEnvelope {
+  encryptedPayload: string;
+  iv: string;
+}

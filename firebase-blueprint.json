@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserVaultIndex": {
+      "title": "UserVaultIndex",
+      "description": "Maps an authenticated user UID to their active family vault ID without storing public PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "familyId", "displayLabel", "updatedAt"]
+    },
+    "FamilyVault": {
+      "title": "FamilyVault",
+      "description": "Root family workspace holding E2EE key derivation salt, verifier, and structural settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of up to 5 member UIDs." },
+        "e2eeSalt": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "e2eeVerifier": { "type": "string", "minLength": 16, "maxLength": 512 },
+        "e2eeVerifierIv": { "type": "string", "minLength": 12, "maxLength": 64 },
+        "emergencyFundTargetMonths": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerUid", "memberUids", "e2eeSalt", "e2eeVerifier", "e2eeVerifierIv", "emergencyFundTargetMonths", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Authorized family member document inside the members subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "partner"] },
+        "displayLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inviteCode": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "familyOwnerUid", "role", "displayLabel", "joinedAt"]
+    },
+    "FamilyInvite": {
+      "title": "FamilyInvite",
+      "description": "Single-use invitation allowing a spouse/partner to join an existing FamilyVault.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "used": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "familyId", "createdBy", "used", "createdAt"]
+    },
+    "EncryptedLedgerItem": {
+      "title": "EncryptedLedgerItem",
+      "description": "End-to-end encrypted financial ledger record (income, essential D1, non-essential D2, or reserve).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "year": { "type": "number" },
+        "month": { "type": "number" },
+        "group": { "type": "string", "enum": ["R", "D1", "D2", "RESERVA"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedUids": { "type": "array" },
+        "encryptedPayload": { "type": "string", "minLength": 8, "maxLength": 16384 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "year", "month", "group", "createdBy", "authorizedUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
+    },
+    "EncryptedRecurringRule": {
+      "title": "EncryptedRecurringRule",
+      "description": "End-to-end encrypted recurring budget rule and monthly cap.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "group": { "type": "string", "enum": ["R", "D1", "D2", "RESERVA"] },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedUids": { "type": "array" },
+        "encryptedPayload": { "type": "string", "minLength": 8, "maxLength": 8192 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "group", "active", "createdBy", "authorizedUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
+    },
+    "EncryptedShoppingItem": {
+      "title": "EncryptedShoppingItem",
+      "description": "End-to-end encrypted shared family shopping list item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "checked": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedUids": { "type": "array" },
+        "encryptedPayload": { "type": "string", "minLength": 8, "maxLength": 8192 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "checked", "createdBy", "authorizedUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
+    },
+    "EncryptedCalendarEvent": {
+      "title": "EncryptedCalendarEvent",
+      "description": "End-to-end encrypted shared family calendar event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedUids": { "type": "array" },
+        "encryptedPayload": { "type": "string", "minLength": 8, "maxLength": 8192 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "dateKey", "createdBy", "authorizedUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
+    },
+    "EncryptedNotification": {
+      "title": "EncryptedNotification",
+      "description": "End-to-end encrypted real-time family notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedUids": { "type": "array" },
+        "readByUids": { "type": "array" },
+        "encryptedPayload": { "type": "string", "minLength": 8, "maxLength": 8192 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "familyId", "createdBy", "authorizedUids", "readByUids", "encryptedPayload", "iv", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserVaultIndex" },
+      "description": "Owner-only pointer to the authenticated user's family vault."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/FamilyInvite" },
+      "description": "Single-use invite tokens for spouse onboarding."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyVault" },
+      "description": "Family vault root document with E2EE metadata."
+    },
+    "/families/{familyId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Family member records enforcing role-based access."
+    },
+    "/families/{familyId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/EncryptedLedgerItem" },
+      "description": "Encrypted financial entries across months and categories."
+    },
+    "/families/{familyId}/recurring/{ruleId}": {
+      "schema": { "$ref": "#/entities/EncryptedRecurringRule" },
+      "description": "Encrypted recurring budget rules and spending thresholds."
+    },
+    "/families/{familyId}/shopping/{itemId}": {
+      "schema": { "$ref": "#/entities/EncryptedShoppingItem" },
+      "description": "Encrypted shared shopping items synced in real time."
+    },
+    "/families/{familyId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EncryptedCalendarEvent" },
+      "description": "Encrypted shared family calendar events."
+    },
+    "/families/{familyId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/EncryptedNotification" },
+      "description": "Encrypted real-time family alerts and activity notifications."
+    }
+  }
+}

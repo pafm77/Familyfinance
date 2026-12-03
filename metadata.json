@@ -1,0 +1,6 @@
+{
+  "name": "LarSeguro — Gestão Familiar Encriptada",
+  "description": "Organização familiar de finanças compartilhadas, listas de compras e calendário sincronizado com encriptação ponta a ponta e modo offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

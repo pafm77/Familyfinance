@@ -1,0 +1,449 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedUidList(arr) {
+      return arr is list && arr.size() >= 1 && arr.size() <= 5 && arr[0] is string && arr[0].size() <= 128;
+    }
+
+    function isBoundedOptionalUidList(arr) {
+      return arr is list && arr.size() <= 5 && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    function isValidEncryptedEnvelope(data, maxPayloadLen) {
+      return data.encryptedPayload is string
+        && data.encryptedPayload.size() >= 8
+        && data.encryptedPayload.size() <= maxPayloadLen
+        && data.iv is string
+        && data.iv.size() >= 8
+        && data.iv.size() <= 64;
+    }
+
+    function isFamilyOwner(familyId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/families/$(familyId))
+        && get(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isFamilyMember(familyId) {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid))
+        || isFamilyOwner(familyId)
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserVaultIndex(data, userId) {
+      return data.keys().hasAll(['uid', 'familyId', 'displayLabel', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'familyId', 'displayLabel', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidId(data.familyId)
+        && data.displayLabel is string && data.displayLabel.size() >= 1 && data.displayLabel.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyVault(data, familyId) {
+      return data.keys().hasAll(['id', 'name', 'ownerUid', 'memberUids', 'e2eeSalt', 'e2eeVerifier', 'e2eeVerifierIv', 'emergencyFundTargetMonths', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'ownerUid', 'memberUids', 'e2eeSalt', 'e2eeVerifier', 'e2eeVerifierIv', 'emergencyFundTargetMonths', 'createdAt', 'updatedAt'])
+        && data.id == familyId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidId(data.ownerUid)
+        && isBoundedUidList(data.memberUids)
+        && data.e2eeSalt is string && data.e2eeSalt.size() >= 16 && data.e2eeSalt.size() <= 128
+        && data.e2eeVerifier is string && data.e2eeVerifier.size() >= 16 && data.e2eeVerifier.size() <= 512
+        && data.e2eeVerifierIv is string && data.e2eeVerifierIv.size() >= 12 && data.e2eeVerifierIv.size() <= 64
+        && data.emergencyFundTargetMonths is number && data.emergencyFundTargetMonths >= 1 && data.emergencyFundTargetMonths <= 36
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'familyOwnerUid', 'role', 'displayLabel', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'familyOwnerUid', 'role', 'displayLabel', 'inviteCode', 'joinedAt'])
+        && data.uid == memberId
+        && isValidId(data.uid)
+        && isValidId(data.familyOwnerUid)
+        && data.role in ['admin', 'partner']
+        && data.displayLabel is string && data.displayLabel.size() >= 1 && data.displayLabel.size() <= 80
+        && (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() <= 128))
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidInvite(data, inviteCode) {
+      return data.keys().hasAll(['code', 'familyId', 'createdBy', 'used', 'createdAt'])
+        && data.keys().hasOnly(['code', 'familyId', 'createdBy', 'used', 'createdAt'])
+        && data.code == inviteCode
+        && data.code.size() >= 12
+        && isValidId(data.code)
+        && isValidId(data.familyId)
+        && isValidId(data.createdBy)
+        && data.used is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLedgerItem(data, familyId, entryId) {
+      return data.keys().hasAll(['id', 'familyId', 'year', 'month', 'group', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'year', 'month', 'group', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.id == entryId
+        && data.familyId == familyId
+        && isValidId(data.id)
+        && isValidId(data.familyId)
+        && data.year is number && data.year >= 2020 && data.year <= 2050
+        && data.month is number && data.month >= 1 && data.month <= 12
+        && data.group in ['R', 'D1', 'D2', 'RESERVA']
+        && isValidId(data.createdBy)
+        && isBoundedUidList(data.authorizedUids)
+        && isValidEncryptedEnvelope(data, 16384)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecurringRule(data, familyId, ruleId) {
+      return data.keys().hasAll(['id', 'familyId', 'group', 'active', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'group', 'active', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.id == ruleId
+        && data.familyId == familyId
+        && isValidId(data.id)
+        && isValidId(data.familyId)
+        && data.group in ['R', 'D1', 'D2', 'RESERVA']
+        && data.active is bool
+        && isValidId(data.createdBy)
+        && isBoundedUidList(data.authorizedUids)
+        && isValidEncryptedEnvelope(data, 8192)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShoppingItem(data, familyId, itemId) {
+      return data.keys().hasAll(['id', 'familyId', 'checked', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'checked', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.id == itemId
+        && data.familyId == familyId
+        && isValidId(data.id)
+        && isValidId(data.familyId)
+        && data.checked is bool
+        && isValidId(data.createdBy)
+        && isBoundedUidList(data.authorizedUids)
+        && isValidEncryptedEnvelope(data, 8192)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data, familyId, eventId) {
+      return data.keys().hasAll(['id', 'familyId', 'dateKey', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'dateKey', 'createdBy', 'authorizedUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.id == eventId
+        && data.familyId == familyId
+        && isValidId(data.id)
+        && isValidId(data.familyId)
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidId(data.createdBy)
+        && isBoundedUidList(data.authorizedUids)
+        && isValidEncryptedEnvelope(data, 8192)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, familyId, notifId) {
+      return data.keys().hasAll(['id', 'familyId', 'createdBy', 'authorizedUids', 'readByUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'createdBy', 'authorizedUids', 'readByUids', 'encryptedPayload', 'iv', 'createdAt', 'updatedAt'])
+        && data.id == notifId
+        && data.familyId == familyId
+        && isValidId(data.id)
+        && isValidId(data.familyId)
+        && isValidId(data.createdBy)
+        && isBoundedUidList(data.authorizedUids)
+        && isBoundedOptionalUidList(data.readByUids)
+        && isValidEncryptedEnvelope(data, 8192)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Owner-only user vault pointer (PII isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserVaultIndex(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserVaultIndex(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['familyId', 'displayLabel', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Single-use family invitations
+    match /invites/{inviteCode} {
+      allow get: if isValidId(inviteCode) && isSignedIn();
+      allow list: if isSignedIn() && existing().createdBy == request.auth.uid;
+      allow create: if isValidId(inviteCode)
+        && isSignedIn()
+        && isValidInvite(incoming(), inviteCode)
+        && incoming().createdBy == request.auth.uid
+        && incoming().used == false
+        && incoming().createdAt == request.time
+        && isFamilyOwner(incoming().familyId);
+      allow update: if isValidId(inviteCode)
+        && isSignedIn()
+        && isValidInvite(incoming(), inviteCode)
+        && existing().used == false
+        && incoming().used == true
+        && incoming().code == existing().code
+        && incoming().familyId == existing().familyId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['used']);
+      allow delete: if isValidId(inviteCode)
+        && isSignedIn()
+        && existing().createdBy == request.auth.uid;
+    }
+
+    // 3. Family Vault root document
+    match /families/{familyId} {
+      allow get: if isValidId(familyId) && isSignedIn() && (
+        request.auth.uid in existing().memberUids
+        || isFamilyMember(familyId)
+      );
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isValidId(familyId)
+        && isSignedIn()
+        && isValidFamilyVault(incoming(), familyId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().memberUids.size() == 1
+        && request.auth.uid in incoming().memberUids
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+      allow update: if isValidId(familyId)
+        && isSignedIn()
+        && isValidFamilyVault(incoming(), familyId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().e2eeSalt == existing().e2eeSalt
+        && incoming().e2eeVerifier == existing().e2eeVerifier
+        && incoming().e2eeVerifierIv == existing().e2eeVerifierIv
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Owner updates settings or member list
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'emergencyFundTargetMonths', 'updatedAt'])) ||
+          // Action: Partner adds self to memberUids via valid member doc creation
+          (existsAfter(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid))
+            && request.auth.uid in incoming().memberUids
+            && incoming().memberUids.size() <= 5
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+        );
+      allow delete: if isValidId(familyId) && isFamilyOwner(familyId);
+
+      // 3a. Members subcollection
+      match /members/{memberId} {
+        allow get: if isValidId(familyId) && isValidId(memberId) && (isOwner(memberId) || isFamilyMember(familyId));
+        allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().familyOwnerUid == request.auth.uid);
+        allow create: if isValidId(familyId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidFamilyMember(incoming(), memberId)
+          && incoming().uid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && (
+            // Action: Vault creator registers as admin atomically
+            (incoming().role == 'admin'
+              && incoming().familyOwnerUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == request.auth.uid) ||
+            // Action: Partner joins as partner with a valid unused invite code
+            (incoming().role == 'partner'
+              && 'inviteCode' in incoming()
+              && isValidId(incoming().inviteCode)
+              && exists(/databases/$(database)/documents/invites/$(incoming().inviteCode))
+              && get(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.familyId == familyId
+              && get(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.createdBy == incoming().familyOwnerUid
+              && get(/databases/$(database)/documents/invites/$(incoming().inviteCode)).data.used == false)
+          );
+        allow update: if isValidId(familyId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidFamilyMember(incoming(), memberId)
+          && isOwner(memberId)
+          && incoming().uid == existing().uid
+          && incoming().familyOwnerUid == existing().familyOwnerUid
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayLabel']);
+        allow delete: if isValidId(familyId) && isValidId(memberId) && isFamilyOwner(familyId) && memberId != request.auth.uid;
+      }
+
+      // 3b. Encrypted Financial Ledger
+      match /ledger/{entryId} {
+        allow get: if isValidId(familyId) && isValidId(entryId) && isFamilyMember(familyId);
+        allow list: if isSignedIn() && request.auth.uid in existing().authorizedUids;
+        allow create: if isValidId(familyId)
+          && isValidId(entryId)
+          && isSignedIn()
+          && isValidLedgerItem(incoming(), familyId, entryId)
+          && incoming().createdBy == request.auth.uid
+          && request.auth.uid in incoming().authorizedUids
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+        allow update: if isValidId(familyId)
+          && isValidId(entryId)
+          && isSignedIn()
+          && isValidLedgerItem(incoming(), familyId, entryId)
+          && incoming().id == existing().id
+          && incoming().familyId == existing().familyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['year', 'month', 'group', 'encryptedPayload', 'iv', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(familyId) && isValidId(entryId) && isFamilyMember(familyId);
+      }
+
+      // 3c. Encrypted Recurring Rules
+      match /recurring/{ruleId} {
+        allow get: if isValidId(familyId) && isValidId(ruleId) && isFamilyMember(familyId);
+        allow list: if isSignedIn() && request.auth.uid in existing().authorizedUids;
+        allow create: if isValidId(familyId)
+          && isValidId(ruleId)
+          && isSignedIn()
+          && isValidRecurringRule(incoming(), familyId, ruleId)
+          && incoming().createdBy == request.auth.uid
+          && request.auth.uid in incoming().authorizedUids
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+        allow update: if isValidId(familyId)
+          && isValidId(ruleId)
+          && isSignedIn()
+          && isValidRecurringRule(incoming(), familyId, ruleId)
+          && incoming().id == existing().id
+          && incoming().familyId == existing().familyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['group', 'active', 'encryptedPayload', 'iv', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(familyId) && isValidId(ruleId) && isFamilyMember(familyId);
+      }
+
+      // 3d. Encrypted Shopping List
+      match /shopping/{itemId} {
+        allow get: if isValidId(familyId) && isValidId(itemId) && isFamilyMember(familyId);
+        allow list: if isSignedIn() && request.auth.uid in existing().authorizedUids;
+        allow create: if isValidId(familyId)
+          && isValidId(itemId)
+          && isSignedIn()
+          && isValidShoppingItem(incoming(), familyId, itemId)
+          && incoming().createdBy == request.auth.uid
+          && request.auth.uid in incoming().authorizedUids
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+        allow update: if isValidId(familyId)
+          && isValidId(itemId)
+          && isSignedIn()
+          && isValidShoppingItem(incoming(), familyId, itemId)
+          && incoming().id == existing().id
+          && incoming().familyId == existing().familyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId)
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['checked', 'updatedAt'])) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['checked', 'encryptedPayload', 'iv', 'authorizedUids', 'updatedAt']))
+          );
+        allow delete: if isValidId(familyId) && isValidId(itemId) && isFamilyMember(familyId);
+      }
+
+      // 3e. Encrypted Family Calendar Events
+      match /events/{eventId} {
+        allow get: if isValidId(familyId) && isValidId(eventId) && isFamilyMember(familyId);
+        allow list: if isSignedIn() && request.auth.uid in existing().authorizedUids;
+        allow create: if isValidId(familyId)
+          && isValidId(eventId)
+          && isSignedIn()
+          && isValidCalendarEvent(incoming(), familyId, eventId)
+          && incoming().createdBy == request.auth.uid
+          && request.auth.uid in incoming().authorizedUids
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+        allow update: if isValidId(familyId)
+          && isValidId(eventId)
+          && isSignedIn()
+          && isValidCalendarEvent(incoming(), familyId, eventId)
+          && incoming().id == existing().id
+          && incoming().familyId == existing().familyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['dateKey', 'encryptedPayload', 'iv', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(familyId) && isValidId(eventId) && isFamilyMember(familyId);
+      }
+
+      // 3f. Encrypted Real-Time Notifications
+      match /notifications/{notifId} {
+        allow get: if isValidId(familyId) && isValidId(notifId) && isFamilyMember(familyId);
+        allow list: if isSignedIn() && request.auth.uid in existing().authorizedUids;
+        allow create: if isValidId(familyId)
+          && isValidId(notifId)
+          && isSignedIn()
+          && isValidNotification(incoming(), familyId, notifId)
+          && incoming().createdBy == request.auth.uid
+          && request.auth.uid in incoming().authorizedUids
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+        allow update: if isValidId(familyId)
+          && isValidId(notifId)
+          && isSignedIn()
+          && isValidNotification(incoming(), familyId, notifId)
+          && incoming().id == existing().id
+          && incoming().familyId == existing().familyId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(familyId) && isValidId(notifId) && isFamilyMember(familyId);
+      }
+    }
+  }
+}
