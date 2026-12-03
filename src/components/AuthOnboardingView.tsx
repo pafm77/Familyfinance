@@ -55,7 +55,6 @@ export const AuthOnboardingView: React.FC = () => {
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [seed2026Pdf, setSeed2026Pdf] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -525,9 +524,9 @@ export const AuthOnboardingView: React.FC = () => {
           .filter(Boolean);
 
         const customSettings = buildDefaultFamilySettings({
-          seed2026Pdf,
           customMemberNames: parsedMembers.length > 0 ? parsedMembers : undefined,
           primaryMemberName: trimmedDisplay,
+          categoriesVerified: false,
         });
 
         if (parsedMembers.length > 0) {
@@ -538,7 +537,7 @@ export const AuthOnboardingView: React.FC = () => {
           familyName: familyName.trim() || 'O Nosso Lar',
           displayLabel: trimmedDisplay,
           passphrase,
-          seed2026Pdf,
+          seed2026Pdf: false,
           rememberDevice,
           customSettings,
         });
@@ -575,7 +574,7 @@ export const AuthOnboardingView: React.FC = () => {
           Configurar Cofre Familiar
         </h1>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Defina os nomes iniciais agora; pode personalizar categorias e textos depois nas Definições.
+          O orçamento começa com a base do Excel (todos os meses a zeros). No passo seguinte irá rever e confirmar todas as categorias.
         </p>
 
         <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1">
@@ -699,23 +698,6 @@ export const AuthOnboardingView: React.FC = () => {
               </div>
             )}
           </div>
-
-          {mode === 'create' && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-[#85D9BB]/60 dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 p-3.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={seed2026Pdf}
-                onChange={(e) => setSeed2026Pdf(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#283E63] focus:ring-[#283E63]"
-              />
-              <span>
-                <strong className="block text-[#162640] dark:text-white">
-                  Importar modelo de exemplo (Orçamento 2026)
-                </strong>
-                Opcional: pré-carrega dados anuais de demonstração com receitas, despesas, recorrentes e fundo de emergência.
-              </span>
-            </label>
-          )}
 
           <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
             <input

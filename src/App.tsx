@@ -19,6 +19,7 @@ import { FinancesView } from '@/src/components/FinancesView';
 import { RecurringBudgetsView } from '@/src/components/RecurringBudgetsView';
 import { ShoppingListView } from '@/src/components/ShoppingListView';
 import { CalendarView } from '@/src/components/CalendarView';
+import { CategoryVerificationView } from '@/src/components/CategoryVerificationView';
 import { SecurityAndSharingView } from '@/src/components/SecurityAndSharingView';
 import { NotificationsDrawer } from '@/src/components/NotificationsDrawer';
 import { OfflineIndicator } from '@/src/components/OfflineIndicator';
@@ -57,8 +58,9 @@ const WorkspaceShell: React.FC = () => {
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1);
   const [notifOpen, setNotifOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem('larseguro_theme') === 'dark';
+    if (typeof window === 'undefined') return true;
+    const saved = localStorage.getItem('larseguro_theme');
+    return saved ? saved === 'dark' : true;
   });
 
   useEffect(() => {
@@ -87,6 +89,7 @@ const WorkspaceShell: React.FC = () => {
     );
   }
 
+  const needsCategoryReview = familySettings.categoriesVerified !== true;
   const currentNav = NAV_ITEMS.find((i) => i.id === activeTab)!;
 
   return (
@@ -110,13 +113,14 @@ const WorkspaceShell: React.FC = () => {
         <nav className="flex-1 px-3 py-5 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = !needsCategoryReview && activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                disabled={needsCategoryReview}
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] transition-colors whitespace-nowrap ${
+                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
                   active
                     ? 'bg-[#283E63]/8 text-[#283E63] dark:bg-[#7CE0BD]/12 dark:text-[#7CE0BD] font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-[#283E63] dark:hover:text-slate-100'
@@ -148,7 +152,7 @@ const WorkspaceShell: React.FC = () => {
         <header className="sticky top-0 z-30 h-13 lg:h-16 border-b border-slate-200/80 dark:border-slate-800/90 bg-[#F4F7FA]/85 dark:bg-[#0B1320]/85 backdrop-blur-md px-4 lg:px-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="text-sm font-semibold text-[#283E63] dark:text-white truncate">
-              {currentNav.label}
+              {needsCategoryReview ? 'Verificar Categorias' : currentNav.label}
             </span>
           </div>
 
@@ -186,63 +190,71 @@ const WorkspaceShell: React.FC = () => {
         </header>
 
         <main className="flex-1 px-4 py-6 lg:px-10 lg:py-9 pb-24 lg:pb-12 max-w-6xl w-full mx-auto">
-          {activeTab === 'finances' && (
-            <FinancesView
-              selectedYear={selectedYear}
-              selectedMonth={selectedMonth}
-              onSelectMonth={setSelectedMonth}
-              onSelectYear={setSelectedYear}
-            />
-          )}
-          {activeTab === 'recurring' && (
-            <RecurringBudgetsView selectedYear={selectedYear} selectedMonth={selectedMonth} />
-          )}
-          {activeTab === 'shopping' && (
-            <ShoppingListView selectedYear={selectedYear} selectedMonth={selectedMonth} />
-          )}
-          {activeTab === 'calendar' && (
-            <CalendarView
-              selectedYear={selectedYear}
-              selectedMonth={selectedMonth}
-              onSelectMonth={setSelectedMonth}
-            />
-          )}
-          {activeTab === 'security' && (
-            <SecurityAndSharingView
-              darkMode={darkMode}
-              onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-            />
+          {needsCategoryReview ? (
+            <CategoryVerificationView />
+          ) : (
+            <>
+              {activeTab === 'finances' && (
+                <FinancesView
+                  selectedYear={selectedYear}
+                  selectedMonth={selectedMonth}
+                  onSelectMonth={setSelectedMonth}
+                  onSelectYear={setSelectedYear}
+                />
+              )}
+              {activeTab === 'recurring' && (
+                <RecurringBudgetsView selectedYear={selectedYear} selectedMonth={selectedMonth} />
+              )}
+              {activeTab === 'shopping' && (
+                <ShoppingListView selectedYear={selectedYear} selectedMonth={selectedMonth} />
+              )}
+              {activeTab === 'calendar' && (
+                <CalendarView
+                  selectedYear={selectedYear}
+                  selectedMonth={selectedMonth}
+                  onSelectMonth={setSelectedMonth}
+                />
+              )}
+              {activeTab === 'security' && (
+                <SecurityAndSharingView
+                  darkMode={darkMode}
+                  onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Navegação principal"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#101A2B]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/90 grid grid-cols-5 items-center h-16 pb-safe"
-      >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
-                active
-                  ? `${item.accentClass} font-semibold`
-                  : 'text-slate-400 dark:text-slate-500'
-              }`}
-            >
-              <Icon className="h-4.5 w-4.5" />
-              <span className="mt-1 text-[10px] tracking-tight truncate max-w-full">
-                {item.shortLabel}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+      {!needsCategoryReview && (
+        <nav
+          aria-label="Navegação principal"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#101A2B]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/90 grid grid-cols-5 items-center h-16 pb-safe"
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
+                  active
+                    ? `${item.accentClass} font-semibold`
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                <Icon className="h-4.5 w-4.5" />
+                <span className="mt-1 text-[10px] tracking-tight truncate max-w-full">
+                  {item.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Real-time Toast */}
       {liveToast && (

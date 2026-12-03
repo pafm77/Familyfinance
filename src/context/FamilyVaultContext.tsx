@@ -127,6 +127,7 @@ interface FamilyVaultContextValue {
   markAllNotificationsRead: () => Promise<void>;
   pushFamilyNotification: (title: string, message: string, kind: NotificationKind) => Promise<void>;
   syncPartnerPermissions: () => Promise<number>;
+  clearAllMonthlyEntries: () => Promise<number>;
 }
 
 const FamilyVaultContext = createContext<FamilyVaultContextValue | null>(null);
@@ -1394,16 +1395,33 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return syncAuthorizedUidsInternal(vault.id, vault.memberUids);
   };
 
+  const clearAllMonthlyEntries = async (): Promise<number> => {
+    if (!vault || ledgerEntries.length === 0) return 0;
+    let deletedCount = 0;
+    for (let i = 0; i < ledgerEntries.length; i += 250) {
+      const chunk = ledgerEntries.slice(i, i + 250);
+      const batch = writeBatch(db);
+      for (const entry of chunk) {
+        batch.delete(doc(db, 'families', vault.id, 'ledger', entry.id));
+        deletedCount++;
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `families/${vault.id}/ledger`);
+      }
+    }
+    setLedgerEntries([]);
+    return deletedCount;
+  };
+
   const familySettings = useMemo<FamilySettingsPayload>(() => {
     if (remoteSettings) return remoteSettings;
-    const hasLegacy2026Data = ledgerEntries.some(
-      (e) => e.member === 'Pedro' || e.member === 'Alice' || e.category.startsWith('ALICE')
-    );
     return buildDefaultFamilySettings({
-      seed2026Pdf: hasLegacy2026Data,
       primaryMemberName: userIndex?.displayLabel || user?.displayName?.split(' ')[0] || 'Titular 1',
+      categoriesVerified: false,
     });
-  }, [remoteSettings, ledgerEntries, userIndex?.displayLabel, user?.displayName]);
+  }, [remoteSettings, userIndex?.displayLabel, user?.displayName]);
 
   const unreadNotificationsCount = useMemo(() => {
     if (!user) return 0;
@@ -1458,6 +1476,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     markAllNotificationsRead,
     pushFamilyNotification,
     syncPartnerPermissions,
+    clearAllMonthlyEntries,
   };
 
   return <FamilyVaultContext.Provider value={value}>{children}</FamilyVaultContext.Provider>;

@@ -1,4 +1,3 @@
-import { ALL_BUDGET_CATEGORIES } from '@/src/data/budget2026Seed';
 import type {
   FamilyCustomMember,
   FamilySettingsPayload,
@@ -52,50 +51,71 @@ export const MEMBER_COLOR_STYLES: Record<
   },
 };
 
-export const NEUTRAL_CATEGORIES: Record<LedgerGroup, string[]> = {
+// Base exata de categorias do Excel Orçamento Familiar (sem quaisquer valores mensais preenchidos)
+export const EXCEL_BASE_CATEGORIES: Record<LedgerGroup, string[]> = {
   R: [
-    'Salário 1',
-    'Salário 2',
-    'Rendimentos de Investimentos',
+    'Salário',
+    'Salário Cônjuge',
+    'Transferências (aplicação, resgate para conta corretora, etc.)',
+    'Ganhos com investimentos (Juros, Dividendos, Rendas, etc)',
     'Outros Rendimentos',
   ],
   D1: [
-    'Habitação / Renda',
-    'Energia & Água',
-    'Telecomunicações',
+    'Prestação/Renda Imóvel',
+    'Condomínio',
+    'Seguro de Vida Habitação',
+    'Seguro Multiriscos',
+    'Água',
+    'Eletricidade',
+    'Gás + Luz + Eletricidade',
+    'Internet',
+    'Telemóvel',
     'Supermercado',
-    'Transportes & Combustível',
-    'Seguros',
-    'Saúde & Farmácia',
-    'Educação / Filhos',
-    'Animais Domésticos',
-    'Outras Essenciais',
+    'Alimentação',
+    'Padaria',
+    'Transferências (de poupança para outras contas)',
+    'Crédito automóvel',
+    'Combustível',
+    'Estacionamento',
+    'Impostos do automóvel',
+    'Manutenção Automóvel',
+    'Comissões bancárias',
+    'Seguro de saúde',
+    'Seguro Auto',
+    'Educação',
+    'Limpeza/Empregada Doméstica',
+    'Livros',
+    'Veterinário',
+    'Despesas com alimentação de animal doméstico',
+    'Farmácia',
+    'Outras despesas',
   ],
   D2: [
-    'Restaurantes & Lazer',
-    'Vestuário & Calçado',
-    'Compras Online',
+    'Ginásio',
+    'Entrega de comida (Uber, Glovo, etc)',
+    'Compras online',
+    'Alimentação (Gastos extras)',
     'Subscrições',
-    'Desporto & Bem-estar',
-    'Outras Não Essenciais',
+    'Assinaturas Mensais de Revistas',
+    'Cinemas',
+    'Cartão de Crédito',
+    'Dentista',
+    'Outros',
   ],
   RESERVA: [
-    'Fundo de Emergência',
-    'Poupança / Investimento Longo Prazo',
+    'Montante Investido no mês',
+    'Total de Investimentos em Médio e Longo Prazo',
+    'Total de Investimentos no Fundo de Emergência (Curto Prazo)',
   ],
 };
+
+// Mantido como alias para compatibilidade com código existente
+export const NEUTRAL_CATEGORIES = EXCEL_BASE_CATEGORIES;
 
 export const NEUTRAL_SHOPPING_LISTS: string[] = [
   'Supermercado',
   'Farmácia & Cuidados',
   'Casa',
-  'Outros',
-];
-
-export const LEGACY_2026_SHOPPING_LISTS: string[] = [
-  'Supermercado',
-  'Alice & Farmácia',
-  'Casa & Animal',
   'Outros',
 ];
 
@@ -131,26 +151,8 @@ export function buildDefaultFamilySettings(options?: {
   seed2026Pdf?: boolean;
   customMemberNames?: string[];
   primaryMemberName?: string;
+  categoriesVerified?: boolean;
 }): FamilySettingsPayload {
-  if (options?.seed2026Pdf) {
-    return {
-      members: [
-        { id: 'mem_1', name: 'Pedro', colorKey: 'navy' },
-        { id: 'mem_2', name: 'Cônjuge', colorKey: 'amber' },
-        { id: 'mem_3', name: 'Alice', colorKey: 'rose' },
-        { id: 'mem_4', name: 'Família', colorKey: 'mint' },
-      ],
-      categories: {
-        R: [...ALL_BUDGET_CATEGORIES.R],
-        D1: [...ALL_BUDGET_CATEGORIES.D1],
-        D2: [...ALL_BUDGET_CATEGORIES.D2],
-        RESERVA: [...ALL_BUDGET_CATEGORIES.RESERVA],
-      },
-      shoppingLists: [...LEGACY_2026_SHOPPING_LISTS],
-      texts: { ...DEFAULT_TEXTS },
-    };
-  }
-
   const initialNames =
     options?.customMemberNames && options.customMemberNames.length > 0
       ? options.customMemberNames
@@ -159,13 +161,14 @@ export function buildDefaultFamilySettings(options?: {
   return {
     members: buildMembersFromNames(initialNames),
     categories: {
-      R: [...NEUTRAL_CATEGORIES.R],
-      D1: [...NEUTRAL_CATEGORIES.D1],
-      D2: [...NEUTRAL_CATEGORIES.D2],
-      RESERVA: [...NEUTRAL_CATEGORIES.RESERVA],
+      R: [...EXCEL_BASE_CATEGORIES.R],
+      D1: [...EXCEL_BASE_CATEGORIES.D1],
+      D2: [...EXCEL_BASE_CATEGORIES.D2],
+      RESERVA: [...EXCEL_BASE_CATEGORIES.RESERVA],
     },
     shoppingLists: [...NEUTRAL_SHOPPING_LISTS],
     texts: { ...DEFAULT_TEXTS },
+    categoriesVerified: options?.categoriesVerified ?? false,
   };
 }
 

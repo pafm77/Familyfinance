@@ -238,8 +238,8 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
   const handleResetDefaults = () => {
     setDraft(
       buildDefaultFamilySettings({
-        seed2026Pdf: false,
         primaryMemberName: user?.displayName?.split(' ')[0] || 'Titular 1',
+        categoriesVerified: familySettings.categoriesVerified ?? true,
       })
     );
   };
@@ -593,7 +593,7 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 min-h-[40px]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Repor Padrão Neutro
+            Repor Categorias do Excel
           </button>
 
           <button

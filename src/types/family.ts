@@ -25,6 +25,7 @@ export interface FamilySettingsPayload {
   categories: Record<LedgerGroup, string[]>;
   shoppingLists: string[];
   texts: FamilyTextsConfig;
+  categoriesVerified?: boolean;
 }
 
 export interface UserVaultIndex {
