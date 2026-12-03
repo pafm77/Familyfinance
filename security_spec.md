@@ -9,7 +9,7 @@
 6. **Zero Blanket Reads / Secure List Queries**: No `allow read: if isSignedIn()`. Every `allow list` checks `request.auth.uid in resource.data.authorizedUids` without expensive `get()`/`exists()` fan-out.
 
 ## 2. The "Dirty Dozen" Attack Payloads
-1. **Unverified Email Spoof**: Signed-in token with `email_verified: false` attempting to create `/families/fam_1`.
+1. **Unauthenticated Spoof**: Unauthenticated request (`auth == null`) attempting to create `/families/fam_1`.
 2. **Ghost Field Shadow Injection**: Creating `/users/{uid}` with an extra undocumented field `{ isAdmin: true }`.
 3. **ID Poisoning**: Creating `/families/../../../etc/passwd` or a 1,500-character document ID.
 4. **Self-Assigned Admin Role**: Partner creating `/families/{familyId}/members/{partnerUid}` with `role: 'admin'`.

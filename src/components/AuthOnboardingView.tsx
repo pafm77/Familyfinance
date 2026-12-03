@@ -5,6 +5,23 @@ import { buildDefaultFamilySettings, buildMembersFromNames } from '@/src/data/fa
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
+function formatUiError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  const msg = err.message.trim();
+  if (msg.startsWith('{') && msg.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(msg) as { error?: string };
+      if (parsed.error?.toLowerCase().includes('insufficient permissions')) {
+        return 'Permissões insuficientes ao gravar o cofre. Atualize a página ou tente novamente dentro de instantes.';
+      }
+      return parsed.error || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return msg || fallback;
+}
+
 export const AuthOnboardingView: React.FC = () => {
   const {
     user,
@@ -331,7 +348,7 @@ export const AuthOnboardingView: React.FC = () => {
                 )}
 
                 {errorMsg && (
-                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300 break-words">
                     {errorMsg}
                   </div>
                 )}
@@ -458,7 +475,7 @@ export const AuthOnboardingView: React.FC = () => {
             </label>
 
             {errorMsg && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300 break-words">
                 {errorMsg}
               </div>
             )}
@@ -529,7 +546,7 @@ export const AuthOnboardingView: React.FC = () => {
         });
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível concluir a configuração.');
+      setErrorMsg(formatUiError(err, 'Não foi possível concluir a configuração.'));
     } finally {
       setSubmitting(false);
     }
@@ -706,7 +723,7 @@ export const AuthOnboardingView: React.FC = () => {
           </label>
 
           {errorMsg && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300 break-words">
               {errorMsg}
             </div>
           )}

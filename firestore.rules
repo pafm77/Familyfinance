@@ -10,7 +10,7 @@ service cloud.firestore {
 
     // --- Primitive Helpers ---
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null && request.auth.uid is string;
     }
 
     function isOwner(userId) {

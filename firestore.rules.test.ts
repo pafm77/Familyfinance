@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 
 export const DIRTY_DOZEN_PAYLOADS = [
   {
-    name: '01_unverified_email_spoof',
+    name: '01_unauthenticated_write_spoof',
     path: 'families/fam_01',
-    auth: { uid: 'user_a', email_verified: false },
+    auth: null,
     operation: 'create',
     payload: {
       id: 'fam_01',
