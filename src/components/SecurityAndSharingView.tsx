@@ -245,6 +245,7 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
       categoryBudgets: prev.categoryBudgets ?? {},
       initialBalances: prev.initialBalances ?? base.initialBalances,
       savingsGoals: prev.savingsGoals ?? [],
+      closedMonths: prev.closedMonths ?? [],
     }));
   };
 

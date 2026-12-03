@@ -2,6 +2,7 @@ import type {
   InitialBalancesConfig,
   LedgerEntry,
   RecurringRule,
+  SavingsGoal,
   SmartInsight,
 } from '@/src/types/family';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
@@ -331,4 +332,445 @@ export function generateSmartInsights(
   }
 
   return insights;
+}
+
+export interface TranquilityRunway {
+  baselineEssentialMonthly: number;
+  monthsCovered: number;
+  targetMonths: number;
+  targetAmount: number;
+  accumulated: number;
+  gap: number;
+  progressPct: number;
+  statusLabel: string;
+}
+
+export function computeTranquilityRunway(
+  annual: AnnualOverview,
+  monthly: MonthlySummary,
+  targetMonths: number
+): TranquilityRunway {
+  const safeTarget = Math.max(1, targetMonths || 6);
+  const baselineEssentialMonthly =
+    annual.mediaMensalEssencial > 0 ? annual.mediaMensalEssencial : monthly.essenciais;
+  const accumulated = Math.max(0, annual.fundoEmergenciaAtual);
+  const monthsCovered =
+    baselineEssentialMonthly > 0 ? accumulated / baselineEssentialMonthly : 0;
+  const targetAmount = baselineEssentialMonthly * safeTarget;
+  const gap = Math.max(0, targetAmount - accumulated);
+  const progressPct =
+    safeTarget > 0 ? Math.min(100, (monthsCovered / safeTarget) * 100) : 0;
+
+  let statusLabel = 'Sem reserva definida';
+  if (baselineEssentialMonthly <= 0 && accumulated > 0) {
+    statusLabel = 'Reserva iniciada';
+  } else if (monthsCovered >= safeTarget) {
+    statusLabel = 'Meta de tranquilidade garantida';
+  } else if (monthsCovered >= safeTarget * 0.5) {
+    statusLabel = 'Proteção intermédia ativa';
+  } else if (monthsCovered > 0) {
+    statusLabel = 'Base de segurança em construção';
+  }
+
+  return {
+    baselineEssentialMonthly,
+    monthsCovered,
+    targetMonths: safeTarget,
+    targetAmount,
+    accumulated,
+    gap,
+    progressPct,
+    statusLabel,
+  };
+}
+
+export function estimateHouseholdMonthlyPace(
+  entries: LedgerEntry[],
+  year: number,
+  selectedMonth: number
+): number {
+  const overview = computeAnnualOverview(entries, year);
+  const positiveSurpluses = overview.months
+    .filter((m) => m.receitas > 0 && m.saldo > 0)
+    .map((m) => m.saldo);
+
+  if (positiveSurpluses.length > 0) {
+    const avg =
+      positiveSurpluses.reduce((acc, v) => acc + v, 0) / positiveSurpluses.length;
+    return Number(avg.toFixed(2));
+  }
+
+  const current = overview.months[selectedMonth - 1];
+  if (current && current.aportesReservaMes > 0) {
+    return Number(current.aportesReservaMes.toFixed(2));
+  }
+  return 0;
+}
+
+function addMonthsLabelPt(monthsAhead: number): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() + monthsAhead, 1);
+  const monthName = MONTH_NAMES_PT[target.getMonth()];
+  return `${monthName} ${target.getFullYear()}`;
+}
+
+export interface GoalSimulation {
+  remaining: number;
+  pct: number;
+  monthsAtCurrentPace: number | null;
+  projectedDateCurrent: string | null;
+  monthsWithBoost: number | null;
+  projectedDateBoost: string | null;
+  monthsSaved: number;
+}
+
+export function computeGoalSimulation(
+  goal: SavingsGoal,
+  monthlyPace: number,
+  extraMonthlyBoost: number
+): GoalSimulation {
+  const pct =
+    goal.targetAmount > 0
+      ? Math.min(100, (goal.currentAmount / goal.targetAmount) * 100)
+      : 0;
+  const remaining = Math.max(0, goal.targetAmount - goal.currentAmount);
+
+  if (remaining <= 0) {
+    return {
+      remaining: 0,
+      pct: 100,
+      monthsAtCurrentPace: 0,
+      projectedDateCurrent: 'Concluído',
+      monthsWithBoost: 0,
+      projectedDateBoost: 'Concluído',
+      monthsSaved: 0,
+    };
+  }
+
+  const monthsAtCurrentPace =
+    monthlyPace > 0 ? Math.min(240, Math.ceil(remaining / monthlyPace)) : null;
+  const boostedPace = Math.max(0, monthlyPace) + Math.max(0, extraMonthlyBoost);
+  const monthsWithBoost =
+    boostedPace > 0 ? Math.min(240, Math.ceil(remaining / boostedPace)) : null;
+
+  const monthsSaved =
+    monthsAtCurrentPace !== null && monthsWithBoost !== null
+      ? Math.max(0, monthsAtCurrentPace - monthsWithBoost)
+      : 0;
+
+  return {
+    remaining,
+    pct,
+    monthsAtCurrentPace,
+    projectedDateCurrent:
+      monthsAtCurrentPace !== null ? addMonthsLabelPt(monthsAtCurrentPace) : null,
+    monthsWithBoost,
+    projectedDateBoost:
+      monthsWithBoost !== null ? addMonthsLabelPt(monthsWithBoost) : null,
+    monthsSaved,
+  };
+}
+
+export interface HealthPillar {
+  id: 'savings' | 'runway' | 'budget' | 'balance';
+  label: string;
+  score: number;
+  maxScore: number;
+  detail: string;
+}
+
+export interface FinancialHealthIndex {
+  score: number;
+  levelTitle: string;
+  levelDescription: string;
+  hasMonthlyData: boolean;
+  pillars: HealthPillar[];
+  nextTip: string;
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function computeFinancialHealthIndex(
+  entries: LedgerEntry[],
+  year: number,
+  selectedMonth: number,
+  targetMonths: number,
+  categoryBudgets?: Record<string, number>,
+  initialBalances?: InitialBalancesConfig
+): FinancialHealthIndex {
+  const annual = computeAnnualOverview(entries, year, initialBalances);
+  const monthly = annual.months[selectedMonth - 1];
+  const runway = computeTranquilityRunway(annual, monthly, targetMonths);
+  const hasMonthlyData = monthly.entries.length > 0;
+
+  // 1. Savings Rate Pillar (0-25)
+  let savingsScore = 0;
+  let savingsDetail = 'Sem receitas registadas neste mês';
+  if (monthly.receitas > 0) {
+    savingsScore = Math.round(clamp((monthly.taxaPoupancaPct / 20) * 25, 0, 25));
+    savingsDetail = `Taxa de poupança de ${monthly.taxaPoupancaPct.toFixed(1)}% (meta 20%)`;
+  }
+
+  // 2. Tranquility Runway Pillar (0-25)
+  let runwayScore = Math.round(
+    clamp((runway.monthsCovered / Math.max(1, targetMonths)) * 25, 0, 25)
+  );
+  if (runway.accumulated > 0 && runway.baselineEssentialMonthly <= 0) {
+    runwayScore = 15;
+  }
+  const runwayDetail =
+    runway.baselineEssentialMonthly > 0
+      ? `${runway.monthsCovered.toFixed(1)} de ${targetMonths} meses de despesas cobertos`
+      : runway.accumulated > 0
+      ? `${formatEuro(runway.accumulated)} em reserva inicial`
+      : 'Sem saldo registado no Fundo de Emergência';
+
+  // 3. Budget Discipline Pillar (0-25)
+  const spentByCat = new Map<string, number>();
+  for (const e of monthly.entries) {
+    if (e.group === 'D1' || e.group === 'D2') {
+      const k = e.category.trim().toLowerCase();
+      spentByCat.set(k, (spentByCat.get(k) ?? 0) + e.amount);
+    }
+  }
+  const activeBudgets = Object.entries(categoryBudgets ?? {}).filter(
+    ([, val]) => typeof val === 'number' && val > 0
+  );
+
+  let budgetScore = 0;
+  let budgetDetail = 'Registe despesas ou defina limites mensais';
+  if (activeBudgets.length > 0 && hasMonthlyData) {
+    const withinCount = activeBudgets.filter(
+      ([cat, limit]) => (spentByCat.get(cat.trim().toLowerCase()) ?? 0) <= limit
+    ).length;
+    budgetScore = Math.round((withinCount / activeBudgets.length) * 25);
+    budgetDetail = `${withinCount} de ${activeBudgets.length} categorias dentro do limite`;
+  } else if (monthly.receitas > 0) {
+    if (monthly.totalDespesas <= monthly.receitas * 0.85) {
+      budgetScore = 22;
+      budgetDetail = 'Despesas controladas abaixo de 85% da receita';
+    } else if (monthly.totalDespesas <= monthly.receitas) {
+      budgetScore = 16;
+      budgetDetail = 'Despesas dentro do total de receitas';
+    } else {
+      budgetScore = 6;
+      budgetDetail = 'Despesas acima das receitas deste mês';
+    }
+  }
+
+  // 4. 50/30/20 Balance Pillar (0-25)
+  let balanceScore = 0;
+  let balanceDetail = 'Aguardando receitas e despesas do mês';
+  if (monthly.receitas > 0) {
+    const essPct = (monthly.essenciais / monthly.receitas) * 100;
+    const nonEssPct = (monthly.naoEssenciais / monthly.receitas) * 100;
+    const essPts =
+      essPct <= 55 ? 15 : essPct <= 75 ? Math.round(15 - ((essPct - 55) / 20) * 10) : Math.round(clamp(5 - (essPct - 75) * 0.2, 0, 5));
+    const nonEssPts =
+      nonEssPct <= 25 ? 10 : nonEssPct <= 40 ? Math.round(10 - ((nonEssPct - 25) / 15) * 7) : Math.round(clamp(3 - (nonEssPct - 40) * 0.15, 0, 3));
+    balanceScore = clamp(essPts + nonEssPts, 0, 25);
+    balanceDetail = `Essenciais ${essPct.toFixed(0)}% · Não essenciais ${nonEssPct.toFixed(0)}%`;
+  }
+
+  const score = clamp(savingsScore + runwayScore + budgetScore + balanceScore, 0, 100);
+
+  let levelTitle = 'Ponto de Partida';
+  let levelDescription = 'Registem os movimentos do mês para construir a vossa base financeira.';
+  if (score >= 85) {
+    levelTitle = 'Imparáveis';
+    levelDescription = 'Poupança forte, reserva sólida e orçamento sob controlo total.';
+  } else if (score >= 70) {
+    levelTitle = 'Sólidos';
+    levelDescription = 'Estrutura equilibrada e boa proteção familiar contra imprevistos.';
+  } else if (score >= 50) {
+    levelTitle = 'Equilibrados';
+    levelDescription = 'Bom caminho: pequenos ajustes em reservas ou gastos elevam o patamar.';
+  } else if (score >= 25) {
+    levelTitle = 'Organizados';
+    levelDescription = 'Já existe visibilidade clara; foco agora em reforçar a margem mensal.';
+  }
+
+  const pillars: HealthPillar[] = [
+    { id: 'savings', label: 'Taxa de Poupança', score: savingsScore, maxScore: 25, detail: savingsDetail },
+    { id: 'runway', label: 'Reserva Tranquilidade', score: runwayScore, maxScore: 25, detail: runwayDetail },
+    { id: 'budget', label: 'Disciplina de Limites', score: budgetScore, maxScore: 25, detail: budgetDetail },
+    { id: 'balance', label: 'Equilíbrio Essenciais', score: balanceScore, maxScore: 25, detail: balanceDetail },
+  ];
+
+  const lowest = [...pillars].sort((a, b) => a.score - b.score)[0];
+  let nextTip = 'Excelente equilíbrio geral. Continuem a reforçar os objetivos de poupança.';
+  if (!hasMonthlyData) {
+    nextTip = 'Adicione as receitas e despesas deste mês para calcular a saúde financeira mensal.';
+  } else if (lowest.id === 'runway' && lowest.score < 22) {
+    nextTip = `Prioridade: reforçar o Fundo de Emergência até atingir ${targetMonths} meses de despesas essenciais.`;
+  } else if (lowest.id === 'savings' && lowest.score < 20) {
+    nextTip = 'Aumentar a margem mensal para perto de 20% das receitas é o caminho mais rápido para subir de nível.';
+  } else if (lowest.id === 'budget' && lowest.score < 20) {
+    nextTip = activeBudgets.length === 0
+      ? 'Defina limites nas principais categorias (ex.: Supermercado, Alimentação) para ganhar rigor.'
+      : 'Reveja as categorias que ultrapassaram o limite planeado neste mês.';
+  } else if (lowest.id === 'balance' && lowest.score < 20) {
+    nextTip = 'Tente manter as despesas não essenciais abaixo de 25% das receitas familiares.';
+  }
+
+  return {
+    score,
+    levelTitle,
+    levelDescription,
+    hasMonthlyData,
+    pillars,
+    nextTip,
+  };
+}
+
+export interface MonthClosingDigest {
+  monthKey: string;
+  monthLabel: string;
+  hasData: boolean;
+  monthly: MonthlySummary;
+  prevSaldoDelta: number | null;
+  victoryTitle: string;
+  victoryDetail: string;
+  attentionTitle: string;
+  attentionDetail: string;
+  emergencyMonthsAfter: number;
+  targetMonths: number;
+  budgetWinCount: number;
+  budgetTotalCount: number;
+}
+
+export function computeMonthClosingDigest(
+  entries: LedgerEntry[],
+  year: number,
+  month: number,
+  targetMonths: number,
+  categoryBudgets?: Record<string, number>,
+  initialBalances?: InitialBalancesConfig
+): MonthClosingDigest {
+  const annual = computeAnnualOverview(entries, year, initialBalances);
+  const monthly = annual.months[month - 1];
+  const runway = computeTranquilityRunway(annual, monthly, targetMonths);
+  const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+  const monthLabel = `${MONTH_NAMES_PT[month - 1]} ${year}`;
+
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonthly = computeMonthlySummary(entries, prevYear, prevMonth);
+  const prevSaldoDelta =
+    prevMonthly.entries.length > 0 ? monthly.saldo - prevMonthly.saldo : null;
+
+  const spentByCat = new Map<string, number>();
+  const displayCatName = new Map<string, string>();
+  for (const e of monthly.entries) {
+    if (e.group === 'D1' || e.group === 'D2') {
+      const k = e.category.trim().toLowerCase();
+      spentByCat.set(k, (spentByCat.get(k) ?? 0) + e.amount);
+      if (!displayCatName.has(k)) displayCatName.set(k, e.category);
+    }
+  }
+
+  const prevSpentByCat = new Map<string, number>();
+  for (const e of prevMonthly.entries) {
+    if (e.group === 'D1' || e.group === 'D2') {
+      const k = e.category.trim().toLowerCase();
+      prevSpentByCat.set(k, (prevSpentByCat.get(k) ?? 0) + e.amount);
+    }
+  }
+
+  let budgetWinCount = 0;
+  let budgetTotalCount = 0;
+  let bestBudgetMargin = -1;
+  let bestBudgetCat = '';
+  let worstOverrun = 0;
+  let worstOverrunCat = '';
+
+  for (const [cat, limit] of Object.entries(categoryBudgets ?? {})) {
+    if (!limit || limit <= 0) continue;
+    budgetTotalCount++;
+    const spent = spentByCat.get(cat.trim().toLowerCase()) ?? 0;
+    if (spent <= limit) {
+      budgetWinCount++;
+      const margin = limit - spent;
+      if (spent > 0 && margin > bestBudgetMargin) {
+        bestBudgetMargin = margin;
+        bestBudgetCat = cat;
+      }
+    } else {
+      const over = spent - limit;
+      if (over > worstOverrun) {
+        worstOverrun = over;
+        worstOverrunCat = cat;
+      }
+    }
+  }
+
+  let victoryTitle = 'Controlo em Dia';
+  let victoryDetail = 'Os lançamentos deste mês foram registados com clareza.';
+  if (bestBudgetCat) {
+    victoryTitle = `Poupança em ${bestBudgetCat}`;
+    victoryDetail = `Ficaram ${formatEuro(bestBudgetMargin)} abaixo do limite definido nesta categoria.`;
+  } else if (monthly.aportesReservaMes > 0) {
+    victoryTitle = 'Reforço de Reservas';
+    victoryDetail = `Destinaram ${formatEuro(monthly.aportesReservaMes)} para reservas e investimentos neste mês.`;
+  } else if (monthly.saldo > 0) {
+    victoryTitle = 'Mês com Excedente Positivo';
+    victoryDetail = `Fecharam o mês com +${formatEuro(monthly.saldo)} disponíveis (${monthly.taxaPoupancaPct.toFixed(1)}% da receita).`;
+  } else {
+    // Check reduction vs previous month
+    let bestDrop = 0;
+    let bestDropCat = '';
+    for (const [k, prevVal] of prevSpentByCat.entries()) {
+      const currVal = spentByCat.get(k) ?? 0;
+      if (prevVal - currVal > bestDrop) {
+        bestDrop = prevVal - currVal;
+        bestDropCat = displayCatName.get(k) ?? k;
+      }
+    }
+    if (bestDropCat && bestDrop > 0) {
+      victoryTitle = `Redução em ${bestDropCat}`;
+      victoryDetail = `Gasto inferior em ${formatEuro(bestDrop)} face ao mês anterior.`;
+    }
+  }
+
+  let attentionTitle = 'Sem desvios críticos';
+  let attentionDetail = 'Nenhuma categoria com limite apresentou derrapagem neste mês.';
+  if (worstOverrunCat) {
+    attentionTitle = `Desvio em ${worstOverrunCat}`;
+    attentionDetail = `Ultrapassou o orçamento planeado em ${formatEuro(worstOverrun)}. Vale rever para o próximo mês.`;
+  } else if (monthly.saldo < 0) {
+    attentionTitle = 'Saldo mensal negativo';
+    attentionDetail = `As despesas superaram as receitas em ${formatEuro(Math.abs(monthly.saldo))}.`;
+  } else {
+    // Highest D2 spend
+    let topD2 = 0;
+    let topD2Name = '';
+    for (const e of monthly.entries) {
+      if (e.group === 'D2' && e.amount > topD2) {
+        topD2 = e.amount;
+        topD2Name = e.category;
+      }
+    }
+    if (topD2Name) {
+      attentionTitle = `Maior não essencial: ${topD2Name}`;
+      attentionDetail = `Representou ${formatEuro(topD2)} em despesas discricionárias neste mês.`;
+    }
+  }
+
+  return {
+    monthKey,
+    monthLabel,
+    hasData: monthly.entries.length > 0,
+    monthly,
+    prevSaldoDelta,
+    victoryTitle,
+    victoryDetail,
+    attentionTitle,
+    attentionDetail,
+    emergencyMonthsAfter: runway.monthsCovered,
+    targetMonths: runway.targetMonths,
+    budgetWinCount,
+    budgetTotalCount,
+  };
 }

@@ -7,6 +7,7 @@ import {
   Edit3,
   FileSpreadsheet,
   FileText,
+  Flag,
   Plus,
   Search,
   Trash2,
@@ -18,7 +19,11 @@ import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 import {
   computeAnnualOverview,
+  computeFinancialHealthIndex,
+  computeMonthClosingDigest,
   computeMonthlySummary,
+  computeTranquilityRunway,
+  estimateHouseholdMonthlyPace,
   formatEuro,
   generateSmartInsights,
 } from '@/src/lib/analytics';
@@ -27,6 +32,8 @@ import type { FamilyMemberRole, LedgerEntry, LedgerGroup } from '@/src/types/fam
 import { CategoryBudgetsPanel } from './CategoryBudgetsPanel';
 import { SavingsGoalsAndBalancesPanel } from './SavingsGoalsAndBalancesPanel';
 import { MemberSettlementPanel } from './MemberSettlementPanel';
+import { MotivationOverviewPanel } from './MotivationOverviewPanel';
+import { MonthClosingModal } from './MonthClosingModal';
 
 interface FinancesViewProps {
   selectedYear: number;
@@ -72,6 +79,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [copyingPrev, setCopyingPrev] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState('');
+  const [showClosingModal, setShowClosingModal] = useState(false);
 
   const targetMonths = vault?.emergencyFundTargetMonths ?? 6;
 
@@ -92,6 +100,58 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     () => computeMonthlySummary(ledgerEntries, selectedYear, selectedMonth),
     [ledgerEntries, selectedYear, selectedMonth]
   );
+
+  const runway = useMemo(
+    () => computeTranquilityRunway(annual, monthly, targetMonths),
+    [annual, monthly, targetMonths]
+  );
+
+  const healthIndex = useMemo(
+    () =>
+      computeFinancialHealthIndex(
+        ledgerEntries,
+        selectedYear,
+        selectedMonth,
+        targetMonths,
+        familySettings.categoryBudgets,
+        familySettings.initialBalances
+      ),
+    [
+      ledgerEntries,
+      selectedYear,
+      selectedMonth,
+      targetMonths,
+      familySettings.categoryBudgets,
+      familySettings.initialBalances,
+    ]
+  );
+
+  const closingDigest = useMemo(
+    () =>
+      computeMonthClosingDigest(
+        ledgerEntries,
+        selectedYear,
+        selectedMonth,
+        targetMonths,
+        familySettings.categoryBudgets,
+        familySettings.initialBalances
+      ),
+    [
+      ledgerEntries,
+      selectedYear,
+      selectedMonth,
+      targetMonths,
+      familySettings.categoryBudgets,
+      familySettings.initialBalances,
+    ]
+  );
+
+  const estimatedMonthlyPace = useMemo(
+    () => estimateHouseholdMonthlyPace(ledgerEntries, selectedYear, selectedMonth),
+    [ledgerEntries, selectedYear, selectedMonth]
+  );
+
+  const isMonthClosed = (familySettings.closedMonths ?? []).includes(closingDigest.monthKey);
 
   const insights = useMemo(
     () =>
@@ -286,6 +346,18 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setShowClosingModal(true)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 min-h-[40px] transition-colors ${
+              isMonthClosed
+                ? 'border-[#3DBA90]/60 dark:border-[#7CE0BD]/40 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/12 text-[#158060] dark:text-[#7CE0BD]'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            <Flag className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
+            {isMonthClosed ? 'Mês Fechado' : 'Fechar Mês'}
+          </button>
+          <button
+            type="button"
             onClick={() =>
               exportMonthlyCsv(
                 vault?.name ?? 'Família',
@@ -419,6 +491,13 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Termómetro de Tranquilidade & Índice de Saúde Financeira */}
+      <MotivationOverviewPanel
+        monthLabel={`${MONTH_NAMES_PT[selectedMonth - 1]} ${selectedYear}`}
+        runway={runway}
+        health={healthIndex}
+      />
 
       {/* 2-Column Split: Cashflow Chart + Smart Insights */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -696,6 +775,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
       <SavingsGoalsAndBalancesPanel
         totalEmergencyAccumulated={annual.fundoEmergenciaAtual}
         totalLongTermAccumulated={annual.investimentoLongoPrazoAtual}
+        estimatedMonthlyPace={estimatedMonthlyPace}
       />
 
       {/* Resumo por Membro & Acerto de Contas */}
@@ -703,6 +783,16 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
         allEntries={ledgerEntries}
+      />
+
+      <MonthClosingModal
+        open={showClosingModal}
+        onClose={() => setShowClosingModal(false)}
+        digest={closingDigest}
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        healthScore={healthIndex.score}
+        healthLevel={healthIndex.levelTitle}
       />
 
       {/* Add / Edit Modal */}

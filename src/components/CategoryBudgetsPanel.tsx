@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Save, Target } from 'lucide-react';
+import { Award, Check, Save, Target } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 import { formatEuro } from '@/src/lib/analytics';
@@ -58,6 +58,8 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
   const totals = useMemo(() => {
     let planned = 0;
     let actual = 0;
+    let totalWithLimit = 0;
+    let withinLimit = 0;
     const allExpenseCats = [
       ...(familySettings.categories.D1 ?? []),
       ...(familySettings.categories.D2 ?? []),
@@ -65,11 +67,16 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
     for (const cat of allExpenseCats) {
       const p = Number((draftBudgets[cat] ?? '').replace(',', '.'));
       if (Number.isFinite(p) && p > 0) {
+        totalWithLimit++;
+        const spent = spentByCategory.get(cat.trim().toLowerCase()) ?? 0;
         planned += p;
-        actual += spentByCategory.get(cat.trim().toLowerCase()) ?? 0;
+        actual += spent;
+        if (spent <= p) {
+          withinLimit++;
+        }
       }
     }
-    return { planned, actual };
+    return { planned, actual, totalWithLimit, withinLimit };
   }, [familySettings.categories, draftBudgets, spentByCategory]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -116,7 +123,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
         {totals.planned > 0 && (
           <div className="text-left sm:text-right shrink-0">
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Total nas categorias com limite
+              {totals.withinLimit} de {totals.totalWithLimit} limites cumpridos
             </p>
             <p className="font-mono text-sm font-semibold text-[#162640] dark:text-white tabular-nums">
               {formatEuro(totals.actual)} / {formatEuro(totals.planned)}

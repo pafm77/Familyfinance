@@ -43,6 +43,7 @@ export interface FamilySettingsPayload {
   categoryBudgets?: Record<string, number>;
   initialBalances?: InitialBalancesConfig;
   savingsGoals?: SavingsGoal[];
+  closedMonths?: string[];
 }
 
 export interface UserVaultIndex {

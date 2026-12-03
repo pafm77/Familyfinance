@@ -175,6 +175,7 @@ export function buildDefaultFamilySettings(options?: {
       longTermInvestments: 0,
     },
     savingsGoals: [],
+    closedMonths: [],
   };
 }
 
