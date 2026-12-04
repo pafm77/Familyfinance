@@ -34,6 +34,29 @@ export interface InitialBalancesConfig {
   longTermInvestments: number;
 }
 
+export interface ProductPriceRecord {
+  id: string;
+  productName: string;
+  normalizedKey: string;
+  store: string;
+  price: number;
+  quantity?: string;
+  source: 'manual' | 'receipt';
+  recordedAtMs: number;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  deviceLabel: string;
+  ownerUid: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  updatedAtMs: number;
+}
+
 export interface FamilySettingsPayload {
   members: FamilyCustomMember[];
   categories: Record<LedgerGroup, string[]>;
@@ -46,6 +69,8 @@ export interface FamilySettingsPayload {
   savingsGoals?: SavingsGoal[];
   closedMonths?: string[];
   onboardingDismissed?: boolean;
+  priceHistory?: ProductPriceRecord[];
+  pushSubscriptions?: PushSubscriptionRecord[];
   demoSeedIds?: {
     ledger: string[];
     recurring: string[];
@@ -134,6 +159,7 @@ export interface ShoppingItemPayload {
   quantity: string;
   estimatedPrice: number;
   assignee: string;
+  store?: string;
   notes?: string;
 }
 

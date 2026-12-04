@@ -44,6 +44,8 @@ import {
   PDF_2026_RECURRING_SEED,
 } from '@/src/data/budget2026Seed';
 import { buildDefaultFamilySettings, MEMBER_COLOR_KEYS } from '@/src/data/familyDefaults';
+import { mergePriceRecords } from '@/src/lib/supermarkets';
+import type { FamilyBackupPayload } from '@/src/lib/backup';
 import type {
   CalendarEvent,
   CalendarEventPayload,
@@ -57,6 +59,7 @@ import type {
   LedgerGroup,
   NotificationKind,
   NotificationPayload,
+  PushSubscriptionRecord,
   RecurringRule,
   RecurringRulePayload,
   ShoppingItem,
@@ -129,9 +132,19 @@ interface FamilyVaultContextValue {
   deleteRecurringRule: (ruleId: string) => Promise<void>;
   applyRecurringToMonth: (year: number, month: number) => Promise<number>;
   addShoppingItem: (payload: ShoppingItemPayload) => Promise<void>;
+  updateShoppingItem: (itemId: string, payload: ShoppingItemPayload) => Promise<void>;
   toggleShoppingItem: (item: ShoppingItem) => Promise<void>;
   deleteShoppingItem: (itemId: string) => Promise<void>;
   checkoutShoppingToBudget: (month: number, year: number) => Promise<number>;
+  recordProductPrices: (
+    entries: Array<{
+      productName: string;
+      store: string;
+      price: number;
+      quantity?: string;
+      source: 'manual' | 'receipt';
+    }>
+  ) => Promise<void>;
   addCalendarEvent: (dateKey: string, payload: CalendarEventPayload) => Promise<void>;
   updateCalendarEvent: (eventId: string, dateKey: string, payload: CalendarEventPayload) => Promise<void>;
   deleteCalendarEvent: (eventId: string) => Promise<void>;
@@ -147,6 +160,16 @@ interface FamilyVaultContextValue {
   ) => Promise<number>;
   seedSampleFamilyData: (year: number, month: number) => Promise<void>;
   clearSampleFamilyData: () => Promise<void>;
+  savePushSubscription: (
+    sub: Omit<PushSubscriptionRecord, 'id' | 'ownerUid' | 'updatedAtMs'>
+  ) => Promise<void>;
+  removePushSubscription: (endpoint: string) => Promise<void>;
+  restoreFamilyBackup: (backup: FamilyBackupPayload) => Promise<{
+    ledgerCount: number;
+    recurringCount: number;
+    shoppingCount: number;
+    eventCount: number;
+  }>;
 }
 
 const FamilyVaultContext = createContext<FamilyVaultContextValue | null>(null);
@@ -180,10 +203,15 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const initialNotifLoadDone = useRef(false);
   const lastSyncedMemberCount = useRef<number>(0);
   const vaultKeyRef = useRef<CryptoKey | null>(null);
+  const remoteSettingsRef = useRef<FamilySettingsPayload | null>(null);
 
   useEffect(() => {
     vaultKeyRef.current = vaultKey;
   }, [vaultKey]);
+
+  useEffect(() => {
+    remoteSettingsRef.current = remoteSettings;
+  }, [remoteSettings]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
@@ -683,6 +711,12 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
 
     const nowMs = Date.now();
+    demoSettings.priceHistory = [
+      { id: 'prc_d1', productName: 'Leite meio-gordo (6x)', normalizedKey: 'leite meio gordo 6x', store: 'Lidl', price: 4.98, quantity: '1 pack', source: 'receipt', recordedAtMs: nowMs - 86400000 * 3 },
+      { id: 'prc_d2', productName: 'Leite meio-gordo (6x)', normalizedKey: 'leite meio gordo 6x', store: 'Continente', price: 5.4, quantity: '1 pack', source: 'manual', recordedAtMs: nowMs - 86400000 * 6 },
+      { id: 'prc_d3', productName: 'Café em grão', normalizedKey: 'cafe grao', store: 'Pingo Doce', price: 8.95, quantity: '500g', source: 'receipt', recordedAtMs: nowMs - 86400000 * 2 },
+      { id: 'prc_d4', productName: 'Detergente roupa', normalizedKey: 'detergente roupa', store: 'Aldi', price: 9.99, quantity: '1 unid.', source: 'receipt', recordedAtMs: nowMs - 86400000 * 4 },
+    ];
     const demoEntries: LedgerEntry[] = [
       { id: 'demo_l1', familyId: demoId, year: targetYear, month: targetMonth, group: 'R', category: 'Salário', amount: 1750, member: 'Ana', notes: 'Vencimento mensal', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
       { id: 'demo_l2', familyId: demoId, year: targetYear, month: targetMonth, group: 'R', category: 'Salário Cônjuge', amount: 1520, member: 'João', notes: 'Vencimento mensal', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
@@ -818,6 +852,44 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+
+        // Best-effort background Web Push to other family devices
+        const allSubs = remoteSettingsRef.current?.pushSubscriptions ?? [];
+        if (allSubs.length > 0) {
+          void (async () => {
+            try {
+              let currentEndpoint = '';
+              if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+                const reg = await navigator.serviceWorker.getRegistration();
+                const currentSub = await reg?.pushManager?.getSubscription();
+                currentEndpoint = currentSub?.endpoint ?? '';
+              }
+              const targetSubs = allSubs
+                .filter((s) => s.endpoint && s.endpoint !== currentEndpoint)
+                .map((s) => ({ endpoint: s.endpoint, keys: s.keys }));
+
+              if (targetSubs.length === 0) return;
+
+              const idToken = await user.getIdToken();
+              await fetch('/api/push/notify', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                  subscriptions: targetSubs,
+                  title: `Family Finance · ${title.slice(0, 55)}`,
+                  body: `${authorLabel}: ${message.slice(0, 140)}`,
+                  url: '/',
+                  tag: `family-${kind}`,
+                }),
+              });
+            } catch {
+              // Silent fallback: in-app Firestore notification already succeeded
+            }
+          })();
+        }
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `families/${vault.id}/notifications/${notifId}`);
       }
@@ -1584,6 +1656,27 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
+  const updateShoppingItem = async (itemId: string, payload: ShoppingItemPayload) => {
+    if (isGuestDemo) {
+      setShoppingItems((prev) =>
+        prev.map((i) => (i.id === itemId ? { ...i, ...payload } : i))
+      );
+      return;
+    }
+    if (!vault || !vaultKey) return;
+    const env = await encryptJson(vaultKey, payload);
+    try {
+      await updateDoc(doc(db, 'families', vault.id, 'shopping', itemId), {
+        encryptedPayload: env.encryptedPayload,
+        iv: env.iv,
+        authorizedUids: vault.memberUids.slice(0, 5),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `families/${vault.id}/shopping/${itemId}`);
+    }
+  };
+
   const toggleShoppingItem = async (item: ShoppingItem) => {
     if (isGuestDemo) {
       setShoppingItems((prev) =>
@@ -1708,6 +1801,562 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
       handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/shopping`);
     }
     return checkedItems.length;
+  };
+
+  const recordProductPrices = async (
+    entries: Array<{
+      productName: string;
+      store: string;
+      price: number;
+      quantity?: string;
+      source: 'manual' | 'receipt';
+    }>
+  ) => {
+    const nextHistory = mergePriceRecords(familySettings.priceHistory ?? [], entries);
+    await saveFamilySettings({
+      ...familySettings,
+      priceHistory: nextHistory,
+    });
+  };
+
+  const savePushSubscription = async (
+    sub: Omit<PushSubscriptionRecord, 'id' | 'ownerUid' | 'updatedAtMs'>
+  ) => {
+    if (!user && !isGuestDemo) return;
+    const ownerUid = user?.uid ?? 'demo_u1';
+    const existing = familySettings.pushSubscriptions ?? [];
+    const now = Date.now();
+    const nextRecord: PushSubscriptionRecord = {
+      id: `push_${now}`,
+      deviceLabel: sub.deviceLabel.trim().slice(0, 60) || 'Dispositivo',
+      ownerUid,
+      endpoint: sub.endpoint,
+      keys: sub.keys,
+      updatedAtMs: now,
+    };
+    const nextSubs = [
+      nextRecord,
+      ...existing.filter((item) => item.endpoint !== sub.endpoint),
+    ].slice(0, 8);
+
+    await saveFamilySettings({
+      ...familySettings,
+      pushSubscriptions: nextSubs,
+    });
+  };
+
+  const removePushSubscription = async (endpoint: string) => {
+    const existing = familySettings.pushSubscriptions ?? [];
+    const nextSubs = existing.filter((item) => item.endpoint !== endpoint);
+    if (nextSubs.length === existing.length) return;
+    await saveFamilySettings({
+      ...familySettings,
+      pushSubscriptions: nextSubs,
+    });
+  };
+
+  const restoreFamilyBackup = async (backup: FamilyBackupPayload) => {
+    if (!vault) {
+      throw new Error('Cofre indisponível.');
+    }
+
+    const preservedSubs = familySettings.pushSubscriptions ?? [];
+    const mergedSettings: FamilySettingsPayload = {
+      ...backup.familySettings,
+      pushSubscriptions: preservedSubs,
+    };
+
+    if (isGuestDemo) {
+      setVault({
+        ...vault,
+        name: backup.vaultName || vault.name,
+        emergencyFundTargetMonths:
+          backup.emergencyFundTargetMonths || vault.emergencyFundTargetMonths,
+      });
+      setRemoteSettings(mergedSettings);
+      setLedgerEntries(
+        backup.ledgerEntries.map((item, idx) => ({
+          id: generateSecureId(`ldg_bk_${idx}`),
+          familyId: vault.id,
+          year: item.year,
+          month: item.month,
+          group: item.group,
+          ...item.payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+          createdAtMs: Date.now() + idx,
+        }))
+      );
+      setRecurringRules(
+        backup.recurringRules.map((item, idx) => ({
+          id: generateSecureId(`rec_bk_${idx}`),
+          familyId: vault.id,
+          group: item.group,
+          active: item.active,
+          ...item.payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+        }))
+      );
+      setShoppingItems(
+        backup.shoppingItems.map((item, idx) => ({
+          id: generateSecureId(`shp_bk_${idx}`),
+          familyId: vault.id,
+          title: item.title,
+          listName: item.listName,
+          budgetCategory: item.budgetCategory,
+          quantity: item.quantity,
+          estimatedPrice: item.estimatedPrice,
+          assignee: item.assignee,
+          store: item.store,
+          notes: item.notes,
+          checked: item.checked,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+          createdAtMs: Date.now() + idx,
+        }))
+      );
+      setCalendarEvents(
+        backup.calendarEvents.map((item, idx) => ({
+          id: generateSecureId(`evt_bk_${idx}`),
+          familyId: vault.id,
+          dateKey: item.dateKey,
+          ...item.payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+        }))
+      );
+
+      return {
+        ledgerCount: backup.ledgerEntries.length,
+        recurringCount: backup.recurringRules.length,
+        shoppingCount: backup.shoppingItems.length,
+        eventCount: backup.calendarEvents.length,
+      };
+    }
+
+    if (!user || !vaultKey) {
+      throw new Error('Desbloqueie o cofre para restaurar a cópia de segurança.');
+    }
+
+    // 1. Delete existing collections in batches
+    const deleteRefs = [
+      ...ledgerEntries.map((e) => doc(db, 'families', vault.id, 'ledger', e.id)),
+      ...recurringRules.map((r) => doc(db, 'families', vault.id, 'recurring', r.id)),
+      ...shoppingItems.map((s) => doc(db, 'families', vault.id, 'shopping', s.id)),
+      ...calendarEvents.map((ev) => doc(db, 'families', vault.id, 'events', ev.id)),
+    ];
+
+    for (let i = 0; i < deleteRefs.length; i += 200) {
+      const batch = writeBatch(db);
+      for (const ref of deleteRefs.slice(i, i + 200)) {
+        batch.delete(ref);
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `families/${vault.id}/restore`);
+      }
+    }
+
+    // 2. Recreate encrypted documents in batches
+    const writes: Array<() => Promise<void>> = [];
+    const authUids = vault.memberUids.slice(0, 5);
+
+    type PendingSet = { ref: ReturnType<typeof doc>; data: Record<string, unknown> };
+    const pendingSets: PendingSet[] = [];
+
+    for (const item of backup.ledgerEntries) {
+      const id = generateSecureId('ldg');
+      const env = await encryptJson<LedgerEntryPayload>(vaultKey, item.payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'ledger', id),
+        data: {
+          id,
+          familyId: vault.id,
+          year: item.year,
+          month: item.month,
+          group: item.group,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of backup.recurringRules) {
+      const id = generateSecureId('rec');
+      const env = await encryptJson<RecurringRulePayload>(vaultKey, item.payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'recurring', id),
+        data: {
+          id,
+          familyId: vault.id,
+          group: item.group,
+          active: item.active,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of backup.shoppingItems) {
+      const id = generateSecureId('shp');
+      const payload: ShoppingItemPayload = {
+        title: item.title,
+        listName: item.listName,
+        budgetCategory: item.budgetCategory,
+        quantity: item.quantity,
+        estimatedPrice: item.estimatedPrice,
+        assignee: item.assignee,
+        store: item.store,
+        notes: item.notes,
+      };
+      const env = await encryptJson<ShoppingItemPayload>(vaultKey, payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'shopping', id),
+        data: {
+          id,
+          familyId: vault.id,
+          checked: item.checked,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of backup.calendarEvents) {
+      const id = generateSecureId('evt');
+      const env = await encryptJson<CalendarEventPayload>(vaultKey, item.payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'events', id),
+        data: {
+          id,
+          familyId: vault.id,
+          dateKey: item.dateKey,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    void writes;
+
+    for (let i = 0; i < pendingSets.length; i += 200) {
+      const batch = writeBatch(db);
+      for (const entry of pendingSets.slice(i, i + 200)) {
+        batch.set(entry.ref, entry.data);
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/restore`);
+      }
+    }
+
+    await saveFamilySettings(mergedSettings);
+    if (backup.vaultName && backup.vaultName !== vault.name && vault.ownerUid === user.uid) {
+      await updateFamilyName(backup.vaultName);
+    }
+    if (
+      backup.emergencyFundTargetMonths &&
+      backup.emergencyFundTargetMonths !== vault.emergencyFundTargetMonths &&
+      vault.ownerUid === user.uid
+    ) {
+      await updateEmergencyTargetMonths(backup.emergencyFundTargetMonths);
+    }
+
+    return {
+      ledgerCount: backup.ledgerEntries.length,
+      recurringCount: backup.recurringRules.length,
+      shoppingCount: backup.shoppingItems.length,
+      eventCount: backup.calendarEvents.length,
+    };
+  };
+
+  const savePushSubscription = async (
+    sub: Omit<PushSubscriptionRecord, 'id' | 'ownerUid' | 'updatedAtMs'>
+  ) => {
+    if (!user && !isGuestDemo) return;
+    const ownerUid = user?.uid ?? 'demo_u1';
+    const existing = familySettings.pushSubscriptions ?? [];
+    const now = Date.now();
+    const nextRecord: PushSubscriptionRecord = {
+      id: `push_${now}`,
+      deviceLabel: sub.deviceLabel.trim().slice(0, 60) || 'Dispositivo',
+      ownerUid,
+      endpoint: sub.endpoint,
+      keys: sub.keys,
+      updatedAtMs: now,
+    };
+    const nextSubs = [
+      nextRecord,
+      ...existing.filter((item) => item.endpoint !== sub.endpoint),
+    ].slice(0, 8);
+
+    await saveFamilySettings({
+      ...familySettings,
+      pushSubscriptions: nextSubs,
+    });
+  };
+
+  const removePushSubscription = async (endpoint: string) => {
+    const existing = familySettings.pushSubscriptions ?? [];
+    const nextSubs = existing.filter((item) => item.endpoint !== endpoint);
+    if (nextSubs.length === existing.length) return;
+    await saveFamilySettings({
+      ...familySettings,
+      pushSubscriptions: nextSubs,
+    });
+  };
+
+  const restoreFamilyBackup = async (backup: FamilyBackupPayload) => {
+    if (!vault) {
+      throw new Error('Cofre indisponível.');
+    }
+
+    const preservedSubs = familySettings.pushSubscriptions ?? [];
+    const mergedSettings: FamilySettingsPayload = {
+      ...backup.familySettings,
+      pushSubscriptions: preservedSubs,
+    };
+
+    if (isGuestDemo) {
+      setVault({
+        ...vault,
+        name: backup.vaultName || vault.name,
+        emergencyFundTargetMonths:
+          backup.emergencyFundTargetMonths || vault.emergencyFundTargetMonths,
+      });
+      setRemoteSettings(mergedSettings);
+      setLedgerEntries(
+        backup.ledgerEntries.map((item, idx) => ({
+          id: generateSecureId(`ldg_bk_${idx}`),
+          familyId: vault.id,
+          year: item.year,
+          month: item.month,
+          group: item.group,
+          ...item.payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+          createdAtMs: Date.now() + idx,
+        }))
+      );
+      setRecurringRules(
+        backup.recurringRules.map((item, idx) => ({
+          id: generateSecureId(`rec_bk_${idx}`),
+          familyId: vault.id,
+          group: item.group,
+          active: item.active,
+          ...item.payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+        }))
+      );
+      setShoppingItems(
+        backup.shoppingItems.map((item, idx) => ({
+          id: generateSecureId(`shp_bk_${idx}`),
+          familyId: vault.id,
+          title: item.title,
+          listName: item.listName,
+          budgetCategory: item.budgetCategory,
+          quantity: item.quantity,
+          estimatedPrice: item.estimatedPrice,
+          assignee: item.assignee,
+          store: item.store,
+          notes: item.notes,
+          checked: item.checked,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+          createdAtMs: Date.now() + idx,
+        }))
+      );
+      setCalendarEvents(
+        backup.calendarEvents.map((item, idx) => ({
+          id: generateSecureId(`evt_bk_${idx}`),
+          familyId: vault.id,
+          dateKey: item.dateKey,
+          ...item.payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+        }))
+      );
+
+      return {
+        ledgerCount: backup.ledgerEntries.length,
+        recurringCount: backup.recurringRules.length,
+        shoppingCount: backup.shoppingItems.length,
+        eventCount: backup.calendarEvents.length,
+      };
+    }
+
+    if (!user || !vaultKey) {
+      throw new Error('Desbloqueie o cofre para restaurar a cópia de segurança.');
+    }
+
+    // 1. Delete existing collections in batches
+    const deleteRefs = [
+      ...ledgerEntries.map((e) => doc(db, 'families', vault.id, 'ledger', e.id)),
+      ...recurringRules.map((r) => doc(db, 'families', vault.id, 'recurring', r.id)),
+      ...shoppingItems.map((s) => doc(db, 'families', vault.id, 'shopping', s.id)),
+      ...calendarEvents.map((ev) => doc(db, 'families', vault.id, 'events', ev.id)),
+    ];
+
+    for (let i = 0; i < deleteRefs.length; i += 200) {
+      const batch = writeBatch(db);
+      for (const ref of deleteRefs.slice(i, i + 200)) {
+        batch.delete(ref);
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `families/${vault.id}/restore`);
+      }
+    }
+
+    // 2. Recreate encrypted documents in batches
+    const writes: Array<() => Promise<void>> = [];
+    const authUids = vault.memberUids.slice(0, 5);
+
+    type PendingSet = { ref: ReturnType<typeof doc>; data: Record<string, unknown> };
+    const pendingSets: PendingSet[] = [];
+
+    for (const item of backup.ledgerEntries) {
+      const id = generateSecureId('ldg');
+      const env = await encryptJson<LedgerEntryPayload>(vaultKey, item.payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'ledger', id),
+        data: {
+          id,
+          familyId: vault.id,
+          year: item.year,
+          month: item.month,
+          group: item.group,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of backup.recurringRules) {
+      const id = generateSecureId('rec');
+      const env = await encryptJson<RecurringRulePayload>(vaultKey, item.payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'recurring', id),
+        data: {
+          id,
+          familyId: vault.id,
+          group: item.group,
+          active: item.active,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of backup.shoppingItems) {
+      const id = generateSecureId('shp');
+      const payload: ShoppingItemPayload = {
+        title: item.title,
+        listName: item.listName,
+        budgetCategory: item.budgetCategory,
+        quantity: item.quantity,
+        estimatedPrice: item.estimatedPrice,
+        assignee: item.assignee,
+        store: item.store,
+        notes: item.notes,
+      };
+      const env = await encryptJson<ShoppingItemPayload>(vaultKey, payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'shopping', id),
+        data: {
+          id,
+          familyId: vault.id,
+          checked: item.checked,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of backup.calendarEvents) {
+      const id = generateSecureId('evt');
+      const env = await encryptJson<CalendarEventPayload>(vaultKey, item.payload);
+      pendingSets.push({
+        ref: doc(db, 'families', vault.id, 'events', id),
+        data: {
+          id,
+          familyId: vault.id,
+          dateKey: item.dateKey,
+          createdBy: user.uid,
+          authorizedUids: authUids,
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    void writes;
+
+    for (let i = 0; i < pendingSets.length; i += 200) {
+      const batch = writeBatch(db);
+      for (const entry of pendingSets.slice(i, i + 200)) {
+        batch.set(entry.ref, entry.data);
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/restore`);
+      }
+    }
+
+    await saveFamilySettings(mergedSettings);
+    if (backup.vaultName && backup.vaultName !== vault.name && vault.ownerUid === user.uid) {
+      await updateFamilyName(backup.vaultName);
+    }
+    if (
+      backup.emergencyFundTargetMonths &&
+      backup.emergencyFundTargetMonths !== vault.emergencyFundTargetMonths &&
+      vault.ownerUid === user.uid
+    ) {
+      await updateEmergencyTargetMonths(backup.emergencyFundTargetMonths);
+    }
+
+    return {
+      ledgerCount: backup.ledgerEntries.length,
+      recurringCount: backup.recurringRules.length,
+      shoppingCount: backup.shoppingItems.length,
+      eventCount: backup.calendarEvents.length,
+    };
   };
 
   const addCalendarEvent = async (dateKey: string, payload: CalendarEventPayload) => {
@@ -2288,9 +2937,11 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     deleteRecurringRule,
     applyRecurringToMonth,
     addShoppingItem,
+    updateShoppingItem,
     toggleShoppingItem,
     deleteShoppingItem,
     checkoutShoppingToBudget,
+    recordProductPrices,
     addCalendarEvent,
     updateCalendarEvent,
     deleteCalendarEvent,
@@ -2303,6 +2954,9 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     importLedgerEntriesBatch,
     seedSampleFamilyData,
     clearSampleFamilyData,
+    savePushSubscription,
+    removePushSubscription,
+    restoreFamilyBackup,
   };
 
   return <FamilyVaultContext.Provider value={value}>{children}</FamilyVaultContext.Provider>;

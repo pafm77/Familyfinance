@@ -34,6 +34,10 @@ import type {
   LedgerGroup,
   MemberColorKey,
 } from '@/src/types/family';
+import { BackupSection } from './BackupSection';
+import { PushNotificationsSection } from './PushNotificationsSection';
+import { BackupSection } from './BackupSection';
+import { PushNotificationsSection } from './PushNotificationsSection';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SecurityAndSharingViewProps {
@@ -1002,6 +1006,14 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
           </div>
         </div>
       </div>
+
+      <PushNotificationsSection />
+
+      <BackupSection />
+
+      <PushNotificationsSection />
+
+      <BackupSection />
 
       {/* Recommend App to a Friend Card (Private & Independent Account) */}
       <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-6 space-y-4">
