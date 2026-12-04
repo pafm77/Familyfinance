@@ -13,6 +13,7 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  Upload,
   X,
 } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
@@ -34,6 +35,7 @@ import { SavingsGoalsAndBalancesPanel } from './SavingsGoalsAndBalancesPanel';
 import { MemberSettlementPanel } from './MemberSettlementPanel';
 import { MotivationOverviewPanel } from './MotivationOverviewPanel';
 import { MonthClosingModal } from './MonthClosingModal';
+import { ExcelImportModal } from './ExcelImportModal';
 
 interface FinancesViewProps {
   selectedYear: number;
@@ -80,6 +82,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   const [copyingPrev, setCopyingPrev] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState('');
   const [showClosingModal, setShowClosingModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   const targetMonths = vault?.emergencyFundTargetMonths ?? 6;
 
@@ -335,6 +338,14 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
+          >
+            <Upload className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
+            Importar Excel
+          </button>
           <button
             type="button"
             onClick={handleCopyPreviousMonth}
@@ -793,6 +804,21 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         selectedMonth={selectedMonth}
         healthScore={healthIndex.score}
         healthLevel={healthIndex.levelTitle}
+      />
+
+      <ExcelImportModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        onImportSuccess={(count, importedYear, firstMonth) => {
+          onSelectYear(importedYear);
+          if (firstMonth) onSelectMonth(firstMonth);
+          setCopyFeedback(
+            `${count} lançamento(s) importado(s) do Excel para ${importedYear} e encriptados no cofre.`
+          );
+          setTimeout(() => setCopyFeedback(''), 6000);
+        }}
       />
 
       {/* Add / Edit Modal */}

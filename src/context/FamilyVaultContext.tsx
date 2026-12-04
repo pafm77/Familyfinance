@@ -79,6 +79,13 @@ interface JoinVaultInput {
   rememberDevice: boolean;
 }
 
+export interface BatchLedgerImportItem {
+  year: number;
+  month: number;
+  group: LedgerGroup;
+  payload: LedgerEntryPayload;
+}
+
 interface FamilyVaultContextValue {
   user: User | null;
   authReady: boolean;
@@ -129,6 +136,10 @@ interface FamilyVaultContextValue {
   syncPartnerPermissions: () => Promise<number>;
   clearAllMonthlyEntries: () => Promise<number>;
   copyPreviousMonthEntries: (targetYear: number, targetMonth: number) => Promise<number>;
+  importLedgerEntriesBatch: (
+    items: BatchLedgerImportItem[],
+    options?: { replaceYear?: number }
+  ) => Promise<number>;
 }
 
 const FamilyVaultContext = createContext<FamilyVaultContextValue | null>(null);
@@ -1473,6 +1484,68 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return deletedCount;
   };
 
+  const importLedgerEntriesBatch = async (
+    items: BatchLedgerImportItem[],
+    options?: { replaceYear?: number }
+  ): Promise<number> => {
+    if (!user || !vault || !vaultKey) return 0;
+
+    if (options?.replaceYear !== undefined) {
+      const toDelete = ledgerEntries.filter((e) => e.year === options.replaceYear);
+      for (let i = 0; i < toDelete.length; i += 250) {
+        const chunk = toDelete.slice(i, i + 250);
+        const delBatch = writeBatch(db);
+        for (const entry of chunk) {
+          delBatch.delete(doc(db, 'families', vault.id, 'ledger', entry.id));
+        }
+        try {
+          await delBatch.commit();
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `families/${vault.id}/ledger`);
+        }
+      }
+    }
+
+    let imported = 0;
+    for (let i = 0; i < items.length; i += 250) {
+      const chunk = items.slice(i, i + 250);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        const entryId = generateSecureId('ldg');
+        const env = await encryptJson<LedgerEntryPayload>(vaultKey, item.payload);
+        batch.set(doc(db, 'families', vault.id, 'ledger', entryId), {
+          id: entryId,
+          familyId: vault.id,
+          year: item.year,
+          month: item.month,
+          group: item.group,
+          createdBy: user.uid,
+          authorizedUids: vault.memberUids.slice(0, 5),
+          encryptedPayload: env.encryptedPayload,
+          iv: env.iv,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        imported++;
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/ledger`);
+      }
+    }
+
+    if (imported > 0) {
+      const yearsLabel = Array.from(new Set(items.map((it) => it.year))).sort().join(', ');
+      await pushFamilyNotification(
+        'Excel importado para o cofre',
+        `${imported} lançamento(s) importado(s) e encriptado(s) (${yearsLabel}).`,
+        'sistema'
+      );
+    }
+    return imported;
+  };
+
   const familySettings = useMemo<FamilySettingsPayload>(() => {
     if (remoteSettings) return remoteSettings;
     return buildDefaultFamilySettings({
@@ -1536,6 +1609,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     syncPartnerPermissions,
     clearAllMonthlyEntries,
     copyPreviousMonthEntries,
+    importLedgerEntriesBatch,
   };
 
   return <FamilyVaultContext.Provider value={value}>{children}</FamilyVaultContext.Provider>;
