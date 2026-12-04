@@ -1,9 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { BellRing, Calendar as CalendarIcon, Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
+import {
+  BellRing,
+  Calendar as CalendarIcon,
+  Clock,
+  Edit3,
+  MapPin,
+  Plus,
+  Repeat,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 import { getMemberStyle } from '@/src/data/familyDefaults';
-import type { CalendarEventKind, FamilyMemberRole } from '@/src/types/family';
+import type { CalendarEvent, CalendarEventKind, FamilyMemberRole } from '@/src/types/family';
 
 interface CalendarViewProps {
   selectedYear: number;
@@ -13,55 +23,75 @@ interface CalendarViewProps {
 
 const WEEKDAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
+const RECURRENCE_PRESETS: Array<{ value: number; label: string }> = [
+  { value: 0, label: 'Sem repetição (uma única vez)' },
+  { value: 1, label: 'Mês a mês (todos os meses)' },
+  { value: 2, label: 'De 2 em 2 meses (Bimestral)' },
+  { value: 3, label: 'De 3 em 3 meses (Trimestral)' },
+  { value: 4, label: 'De 4 em 4 meses (Quadrimestral)' },
+  { value: 6, label: 'De 6 em 6 meses (Semestral)' },
+  { value: 12, label: 'Todos os anos (12 em 12 meses)' },
+];
+
+const PRESET_VALUES = new Set(RECURRENCE_PRESETS.map((p) => p.value));
+
 interface ObligationTemplate {
   label: string;
   title: string;
   kind: CalendarEventKind;
   notes: string;
+  recurrenceMonths: number;
 }
 
-const ANNUAL_OBLIGATION_TEMPLATES: ObligationTemplate[] = [
+const OBLIGATION_TEMPLATES: ObligationTemplate[] = [
   {
     label: 'IUC',
     title: 'Pagamento IUC (Imposto Único de Circulação)',
     kind: 'financeiro',
     notes: 'Pagamento anual obrigatório do imposto automóvel',
+    recurrenceMonths: 12,
   },
   {
     label: 'IMI',
     title: 'Pagamento IMI',
     kind: 'financeiro',
-    notes: 'Prestação anual / semestral do Imposto Municipal sobre Imóveis',
+    notes: 'Prestação do Imposto Municipal sobre Imóveis',
+    recurrenceMonths: 4,
   },
   {
     label: 'Seguro Auto',
     title: 'Renovação Seguro Automóvel',
     kind: 'financeiro',
-    notes: 'Confirmar valor da apólice anual e carta verde',
+    notes: 'Confirmar valor da apólice e carta verde',
+    recurrenceMonths: 12,
   },
   {
     label: 'Inspeção (IPO)',
     title: 'Inspeção Automóvel (IPO)',
     kind: 'casa',
     notes: 'Inspeção periódica obrigatória da viatura',
+    recurrenceMonths: 12,
   },
   {
     label: 'Seguro Casa/Saúde',
     title: 'Renovação Seguro Habitação / Saúde',
     kind: 'financeiro',
-    notes: 'Revisão anual da apólice familiar',
+    notes: 'Revisão periódica da apólice familiar',
+    recurrenceMonths: 12,
   },
   {
     label: 'Entrega IRS',
     title: 'Entrega da Declaração de IRS',
     kind: 'financeiro',
     notes: 'Verificar e-Fatura e submeter declaração anual (Abril–Junho)',
+    recurrenceMonths: 12,
   },
   {
     label: 'Cartão / Passaporte',
     title: 'Renovação Cartão de Cidadão / Passaporte',
     kind: 'casa',
     notes: 'Confirmar validade dos documentos e agendar renovação',
+    recurrenceMonths: 12,
   },
 ];
 
@@ -70,6 +100,75 @@ function getTodayDateKey(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate()
   ).padStart(2, '0')}`;
+}
+
+function getRecurrenceLabel(recurrenceMonths?: number): string | null {
+  if (!recurrenceMonths || recurrenceMonths <= 0) return null;
+  if (recurrenceMonths === 1) return 'Mês a mês';
+  if (recurrenceMonths === 12) return 'Anual';
+  return `${recurrenceMonths} em ${recurrenceMonths} meses`;
+}
+
+function parseDateKey(dateKey: string): { year: number; month: number; day: number } | null {
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  return { year: parts[0], month: parts[1], day: parts[2] };
+}
+
+function formatDateKey(year: number, month: number, day: number): string {
+  const maxDay = new Date(year, month, 0).getDate();
+  const clampedDay = Math.min(Math.max(1, day), maxDay);
+  return `${year}-${String(month).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+function getOccurrenceDateKeyInMonth(
+  startDateKey: string,
+  recurrenceMonths: number | undefined,
+  targetYear: number,
+  targetMonth: number
+): string | null {
+  const parsed = parseDateKey(startDateKey);
+  if (!parsed) return null;
+
+  const monthsDiff = (targetYear - parsed.year) * 12 + (targetMonth - parsed.month);
+  if (!recurrenceMonths || recurrenceMonths <= 0) {
+    return monthsDiff === 0 ? startDateKey : null;
+  }
+
+  if (monthsDiff < 0 || monthsDiff % recurrenceMonths !== 0) {
+    return null;
+  }
+
+  return formatDateKey(targetYear, targetMonth, parsed.day);
+}
+
+function getNextOccurrenceDateKey(
+  startDateKey: string,
+  recurrenceMonths: number | undefined,
+  todayKey: string
+): string | null {
+  if (!recurrenceMonths || recurrenceMonths <= 0) {
+    return startDateKey >= todayKey ? startDateKey : null;
+  }
+  if (startDateKey >= todayKey) {
+    return startDateKey;
+  }
+
+  const parsed = parseDateKey(startDateKey);
+  if (!parsed) return null;
+
+  let year = parsed.year;
+  let month = parsed.month;
+  for (let step = 0; step < 240; step++) {
+    const candidate = formatDateKey(year, month, parsed.day);
+    if (candidate >= todayKey) {
+      return candidate;
+    }
+    const totalMonths = year * 12 + (month - 1) + recurrenceMonths;
+    year = Math.floor(totalMonths / 12);
+    month = (totalMonths % 12) + 1;
+  }
+  return null;
 }
 
 function getCountdownLabel(dateKey: string, todayKey: string): string {
@@ -83,15 +182,38 @@ function getCountdownLabel(dateKey: string, todayKey: string): string {
   return `Faltam ${diffDays} dias`;
 }
 
+interface ExpandedCalendarEvent extends CalendarEvent {
+  occurrenceDateKey: string;
+}
+
 export const CalendarView: React.FC<CalendarViewProps> = ({
   selectedYear,
   selectedMonth,
   onSelectMonth,
 }) => {
-  const { familySettings, calendarEvents, addCalendarEvent, deleteCalendarEvent } = useFamilyVault();
+  const {
+    user,
+    userIndex,
+    members,
+    familySettings,
+    calendarEvents,
+    addCalendarEvent,
+    updateCalendarEvent,
+    deleteCalendarEvent,
+  } = useFamilyVault();
+
+  const ownerMemberName =
+    members.find((m) => m.uid === user?.uid)?.displayLabel?.trim() ||
+    userIndex?.displayLabel?.trim() ||
+    user?.displayName?.split(' ')[0]?.trim() ||
+    '';
 
   const defaultMemberName =
-    familySettings.members[0]?.name ?? 'Família';
+    familySettings.members.find(
+      (m) => ownerMemberName && m.name.toLowerCase() === ownerMemberName.toLowerCase()
+    )?.name ??
+    familySettings.members[0]?.name ??
+    (ownerMemberName || 'Família');
 
   const [memberFilter, setMemberFilter] = useState<'Todos' | FamilyMemberRole>('Todos');
   const [selectedDateKey, setSelectedDateKey] = useState(
@@ -100,6 +222,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     ).padStart(2, '0')}`
   );
   const [showAdd, setShowAdd] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [dateKey, setDateKey] = useState(selectedDateKey);
@@ -108,22 +231,33 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [kind, setKind] = useState<CalendarEventKind>('saude');
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
+  const [recurrencePreset, setRecurrencePreset] = useState<string>('0');
+  const [customMonths, setCustomMonths] = useState<string>('2');
 
   const filterMemberNames = useMemo(() => {
     const names = new Set<string>(familySettings.members.map((m) => m.name));
+    if (ownerMemberName) names.add(ownerMemberName);
     for (const ev of calendarEvents) {
       if (ev.member) names.add(ev.member);
     }
     return ['Todos', ...Array.from(names)];
-  }, [familySettings.members, calendarEvents]);
+  }, [familySettings.members, ownerMemberName, calendarEvents]);
 
   const modalMembers = useMemo(() => {
-    const names = familySettings.members.map((m) => m.name);
-    if (member && !names.includes(member)) {
-      names.push(member);
-    }
+    const names: string[] = [];
+    const pushUnique = (raw?: string) => {
+      const clean = raw?.trim();
+      if (!clean) return;
+      if (!names.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        names.push(clean);
+      }
+    };
+    for (const m of familySettings.members) pushUnique(m.name);
+    pushUnique(ownerMemberName);
+    for (const vm of members) pushUnique(vm.displayLabel);
+    pushUnique(member);
     return names.length > 0 ? names : ['Família'];
-  }, [familySettings.members, member]);
+  }, [familySettings.members, ownerMemberName, members, member]);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(selectedYear, selectedMonth - 1, 1);
@@ -148,17 +282,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     [calendarEvents, memberFilter]
   );
 
-  const monthEvents = useMemo(() => {
-    const prefix = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-`;
-    return filteredEvents.filter((ev) => ev.dateKey.startsWith(prefix));
+  const monthEvents = useMemo<ExpandedCalendarEvent[]>(() => {
+    const expanded: ExpandedCalendarEvent[] = [];
+    for (const ev of filteredEvents) {
+      const occ = getOccurrenceDateKeyInMonth(
+        ev.dateKey,
+        ev.recurrenceMonths,
+        selectedYear,
+        selectedMonth
+      );
+      if (occ) {
+        expanded.push({ ...ev, occurrenceDateKey: occ });
+      }
+    }
+    return expanded.sort(
+      (a, b) => a.occurrenceDateKey.localeCompare(b.occurrenceDateKey) || a.time.localeCompare(b.time)
+    );
   }, [filteredEvents, selectedYear, selectedMonth]);
 
   const eventsByDate = useMemo(() => {
-    const map = new Map<string, typeof filteredEvents>();
+    const map = new Map<string, ExpandedCalendarEvent[]>();
     for (const ev of monthEvents) {
-      const list = map.get(ev.dateKey) ?? [];
+      const list = map.get(ev.occurrenceDateKey) ?? [];
       list.push(ev);
-      map.set(ev.dateKey, list);
+      map.set(ev.occurrenceDateKey, list);
     }
     return map;
   }, [monthEvents]);
@@ -166,13 +313,47 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const todayKey = useMemo(() => getTodayDateKey(), []);
 
   const upcomingEvents = useMemo(() => {
-    return filteredEvents
-      .filter((ev) => ev.dateKey >= todayKey)
-      .sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.time.localeCompare(b.time))
+    const list: ExpandedCalendarEvent[] = [];
+    for (const ev of filteredEvents) {
+      const nextKey = getNextOccurrenceDateKey(ev.dateKey, ev.recurrenceMonths, todayKey);
+      if (nextKey) {
+        list.push({ ...ev, occurrenceDateKey: nextKey });
+      }
+    }
+    return list
+      .sort(
+        (a, b) =>
+          a.occurrenceDateKey.localeCompare(b.occurrenceDateKey) || a.time.localeCompare(b.time)
+      )
       .slice(0, 4);
   }, [filteredEvents, todayKey]);
 
+  const applyRecurrenceToForm = (months?: number) => {
+    const val = months && months > 0 ? months : 0;
+    if (PRESET_VALUES.has(val)) {
+      setRecurrencePreset(String(val));
+      setCustomMonths('2');
+    } else {
+      setRecurrencePreset('custom');
+      setCustomMonths(String(val));
+    }
+  };
+
+  const openNewModal = () => {
+    setEditingEventId(null);
+    setTitle('');
+    setDateKey(selectedDateKey);
+    setTime('10:00');
+    setMember(defaultMemberName);
+    setKind('saude');
+    setLocation('');
+    setNotes('');
+    applyRecurrenceToForm(0);
+    setShowAdd(true);
+  };
+
   const openTemplateModal = (tpl: ObligationTemplate) => {
+    setEditingEventId(null);
     setTitle(tpl.title);
     setKind(tpl.kind);
     setNotes(tpl.notes);
@@ -180,13 +361,37 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setTime('09:30');
     setMember(defaultMemberName);
     setLocation('');
+    applyRecurrenceToForm(tpl.recurrenceMonths);
     setShowAdd(true);
   };
 
-  const handleAddEvent = async (e: React.FormEvent) => {
+  const openEditModal = (ev: CalendarEvent) => {
+    setEditingEventId(ev.id);
+    setTitle(ev.title);
+    setDateKey(ev.dateKey);
+    setTime(ev.time);
+    setMember(ev.member);
+    setKind(ev.kind);
+    setLocation(ev.location ?? '');
+    setNotes(ev.notes ?? '');
+    applyRecurrenceToForm(ev.recurrenceMonths);
+    setShowAdd(true);
+  };
+
+  const resolveRecurrenceMonths = (): number => {
+    if (recurrencePreset === 'custom') {
+      const parsed = Math.round(Number(customMonths));
+      return Number.isFinite(parsed) && parsed >= 1 ? Math.min(60, parsed) : 1;
+    }
+    const parsed = Number(recurrencePreset);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !dateKey) return;
-    await addCalendarEvent(dateKey, {
+    const recurrenceMonths = resolveRecurrenceMonths();
+    const payload = {
       title: title.trim(),
       time,
       member,
@@ -194,11 +399,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       location: location.trim(),
       notes: notes.trim(),
       reminderMinutes: 60,
-    });
+      ...(recurrenceMonths > 0 ? { recurrenceMonths } : {}),
+    };
+
+    if (editingEventId) {
+      await updateCalendarEvent(editingEventId, dateKey, payload);
+    } else {
+      await addCalendarEvent(dateKey, payload);
+    }
+
     setShowAdd(false);
+    setEditingEventId(null);
     setTitle('');
     setLocation('');
     setNotes('');
+    applyRecurrenceToForm(0);
   };
 
   const kindLabels: Record<CalendarEventKind, string> = {
@@ -238,15 +453,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              setDateKey(selectedDateKey);
-              setMember(defaultMemberName);
-              setShowAdd(true);
-            }}
+            onClick={openNewModal}
             className="inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2 text-xs font-semibold text-white dark:text-[#0B1320] whitespace-nowrap shrink-0 min-h-[40px]"
           >
             <Plus className="h-4 w-4" />
-            Novo Evento
+            Novo Lembrete
           </button>
         </div>
       </div>
@@ -272,23 +483,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         })}
       </div>
 
-      {/* Upcoming Obligations Countdown + 1-Click Annual Templates */}
+      {/* Upcoming Obligations Countdown + 1-Click Templates */}
       <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-5 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3.5">
           <div className="flex items-center gap-2">
             <BellRing className="h-4 w-4 text-[#158060] dark:text-[#7CE0BD] shrink-0" />
             <div>
               <h3 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
-                Próximas Obrigações & Lembretes Anuais
+                Próximas Obrigações & Lembretes
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Adicione impostos, seguros ou renovações em 1 clique com contagem decrescente.
+                Agende pagamentos, consultas ou renovações com intervalo mês a mês, 3 em 3, 6 em 6 ou anual.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {ANNUAL_OBLIGATION_TEMPLATES.map((tpl) => (
+            {OBLIGATION_TEMPLATES.map((tpl) => (
               <button
                 key={tpl.label}
                 type="button"
@@ -305,22 +516,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         {upcomingEvents.length === 0 ? (
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Sem compromissos futuros registados. Utilize os atalhos acima ou clique em{' '}
-            <strong>Novo Evento</strong> para agendar obrigações anuais.
+            <strong>Novo Lembrete</strong> para definir o intervalo de repetição.
           </p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {upcomingEvents.map((ev) => {
-              const countdown = getCountdownLabel(ev.dateKey, todayKey);
+              const countdown = getCountdownLabel(ev.occurrenceDateKey, todayKey);
               const isUrgent = countdown === 'Hoje' || countdown === 'Amanhã';
-              const evMonth = Number(ev.dateKey.slice(5, 7));
+              const evMonth = Number(ev.occurrenceDateKey.slice(5, 7));
+              const recLabel = getRecurrenceLabel(ev.recurrenceMonths);
 
               return (
                 <button
-                  key={ev.id}
+                  key={`${ev.id}_${ev.occurrenceDateKey}`}
                   type="button"
                   onClick={() => {
                     if (evMonth >= 1 && evMonth <= 12) onSelectMonth(evMonth);
-                    setSelectedDateKey(ev.dateKey);
+                    setSelectedDateKey(ev.occurrenceDateKey);
                   }}
                   className="text-left rounded-lg border border-slate-100 dark:border-slate-800/80 bg-[#F4F7FA]/70 dark:bg-[#0B1320]/70 px-3.5 py-2.5 hover:border-[#283E63]/40 dark:hover:border-[#7CE0BD]/40 transition-colors"
                 >
@@ -331,13 +543,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         : 'text-[#158060] dark:text-[#7CE0BD]'
                     }`}
                   >
-                    {countdown} · {ev.dateKey}
+                    {countdown} · {ev.occurrenceDateKey}
                   </p>
                   <p className="mt-0.5 text-xs font-semibold text-[#162640] dark:text-white truncate">
                     {ev.title}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                     {ev.member} · {kindLabels[ev.kind]}
+                    {recLabel ? ` · ${recLabel}` : ''}
                   </p>
                 </button>
               );
@@ -363,9 +576,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               }
               const dayEvents = eventsByDate.get(cell.dateKey) ?? [];
               const isSelected = cell.dateKey === selectedDateKey;
-              const firstDot = dayEvents.length > 0
-                ? getMemberStyle(familySettings.members, dayEvents[0].member).dot
-                : '';
+              const firstDot =
+                dayEvents.length > 0
+                  ? getMemberStyle(familySettings.members, dayEvents[0].member).dot
+                  : '';
 
               return (
                 <button
@@ -379,7 +593,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   }`}
                 >
                   <span
-                    className={`font-mono text-xs font-medium ${
+                    className={`font-mono text-xs font-medium tabular-nums ${
                       isSelected
                         ? 'text-[#283E63] dark:text-[#7CE0BD] font-semibold'
                         : 'text-[#162640] dark:text-slate-100'
@@ -390,7 +604,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {dayEvents.length > 0 && (
                     <div className="flex items-center gap-1 w-full">
                       <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${firstDot}`} />
-                      <span className="text-[10px] font-medium text-[#283E63] dark:text-[#7CE0BD] truncate text-left">
+                      <span className="text-[10px] font-medium text-[#283E63] dark:text-[#7CE0BD] truncate text-left tabular-nums">
                         {dayEvents.length} evt
                       </span>
                     </div>
@@ -407,7 +621,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <h3 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
                 Compromissos · {MONTH_NAMES_PT[selectedMonth - 1]}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 Dia: {selectedDateKey}
               </p>
             </div>
@@ -421,11 +635,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </p>
             ) : (
               monthEvents.map((ev) => {
-                const isDayHighlighted = ev.dateKey === selectedDateKey;
+                const isDayHighlighted = ev.occurrenceDateKey === selectedDateKey;
                 const style = getMemberStyle(familySettings.members, ev.member);
+                const recLabel = getRecurrenceLabel(ev.recurrenceMonths);
                 return (
                   <div
-                    key={ev.id}
+                    key={`${ev.id}_${ev.occurrenceDateKey}`}
                     className={`py-3.5 px-2 rounded-lg transition-colors ${
                       isDayHighlighted ? 'bg-[#85D9BB]/18 dark:bg-[#7CE0BD]/10' : ''
                     }`}
@@ -435,15 +650,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         <p className="text-sm font-medium text-[#162640] dark:text-white">
                           {ev.title}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5 tabular-nums">
                           <span className="inline-flex items-center gap-1 font-mono">
                             <Clock className="h-3 w-3" />
-                            {ev.dateKey} · {ev.time}
+                            {ev.occurrenceDateKey} · {ev.time}
                           </span>
                           <span>·</span>
                           <span className={`font-medium ${style.text}`}>{ev.member}</span>
                           <span>·</span>
                           <span>{kindLabels[ev.kind]}</span>
+                          {recLabel && (
+                            <>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1 font-medium text-[#158060] dark:text-[#7CE0BD]">
+                                <Repeat className="h-3 w-3" />
+                                {recLabel}
+                              </span>
+                            </>
+                          )}
                         </p>
                         {ev.location && (
                           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
@@ -457,14 +681,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteCalendarEvent(ev.id)}
-                        aria-label={`Eliminar evento ${ev.title}`}
-                        className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(ev)}
+                          aria-label={`Editar lembrete ${ev.title}`}
+                          className="p-2 text-slate-400 hover:text-[#283E63] dark:hover:text-[#7CE0BD]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCalendarEvent(ev.id)}
+                          aria-label={`Eliminar evento ${ev.title}`}
+                          className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -476,10 +710,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0B1320]/50 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] p-6 shadow-xl">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] p-6 shadow-xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-semibold text-[#162640] dark:text-white">
-                Novo Compromisso
+                {editingEventId ? 'Editar Lembrete' : 'Novo Compromisso / Lembrete'}
               </h3>
               <button
                 type="button"
@@ -491,7 +725,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleAddEvent} className="mt-4 space-y-4">
+            <form onSubmit={handleSaveEvent} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Título
@@ -500,8 +734,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ex: Consulta médica, reunião escolar..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
+                  placeholder="Ex: Consulta médica, IUC, revisão..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white min-h-[44px]"
                   required
                 />
               </div>
@@ -509,13 +743,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Data
+                    Data inicial
                   </label>
                   <input
                     type="date"
                     value={dateKey}
                     onChange={(e) => setDateKey(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm font-mono text-[#162640] dark:text-white"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm font-mono text-[#162640] dark:text-white min-h-[44px]"
                     required
                   />
                 </div>
@@ -527,10 +761,49 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     type="time"
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm font-mono text-[#162640] dark:text-white"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm font-mono text-[#162640] dark:text-white min-h-[44px]"
                     required
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Intervalo do Lembrete
+                </label>
+                <select
+                  aria-label="Intervalo do Lembrete"
+                  value={recurrencePreset}
+                  onChange={(e) => setRecurrencePreset(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white min-h-[44px]"
+                >
+                  {RECURRENCE_PRESETS.map((opt) => (
+                    <option key={opt.value} value={String(opt.value)}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  <option value="custom">Outro intervalo personalizado (meses)...</option>
+                </select>
+
+                {recurrencePreset === 'custom' && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      Repetir de
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={customMonths}
+                      onChange={(e) => setCustomMonths(e.target.value)}
+                      className="w-20 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2 text-sm font-mono text-[#162640] dark:text-white text-center min-h-[40px]"
+                      required
+                    />
+                    <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      em {Math.max(1, Math.round(Number(customMonths) || 1))} meses
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -541,7 +814,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <select
                     value={member}
                     onChange={(e) => setMember(e.target.value as FamilyMemberRole)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white min-h-[44px]"
                   >
                     {modalMembers.map((mName) => (
                       <option key={mName} value={mName}>
@@ -557,7 +830,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <select
                     value={kind}
                     onChange={(e) => setKind(e.target.value as CalendarEventKind)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white min-h-[44px]"
                   >
                     <option value="saude">Saúde</option>
                     <option value="financeiro">Financeiro</option>
@@ -576,7 +849,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white min-h-[44px]"
                 />
               </div>
 
@@ -588,7 +861,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white min-h-[44px]"
                 />
               </div>
 
@@ -596,15 +869,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAdd(false)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300"
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 min-h-[44px]"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#0B1320]"
+                  className="rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#0B1320] min-h-[44px]"
                 >
-                  Guardar
+                  {editingEventId ? 'Atualizar' : 'Guardar'}
                 </button>
               </div>
             </form>

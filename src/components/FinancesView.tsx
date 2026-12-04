@@ -19,6 +19,7 @@ import {
   TrendingUp,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { usePrivacy } from '@/src/context/PrivacyContext';
@@ -50,6 +51,7 @@ interface FinancesViewProps {
   selectedMonth: number;
   onSelectMonth: (month: number) => void;
   onSelectYear: (year: number) => void;
+  onOpenCategoryReview?: () => void;
 }
 
 export const FinancesView: React.FC<FinancesViewProps> = ({
@@ -57,6 +59,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   selectedMonth,
   onSelectMonth,
   onSelectYear,
+  onOpenCategoryReview,
 }) => {
   const {
     user,
@@ -71,6 +74,8 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     updateLedgerEntry,
     deleteLedgerEntry,
     copyPreviousMonthEntries,
+    seedSampleFamilyData,
+    clearSampleFamilyData,
   } = useFamilyVault();
   const { maskEuro, maskCurrencyText } = usePrivacy();
 
@@ -110,6 +115,17 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const quickAmountRef = useRef<HTMLInputElement | null>(null);
+  const [quickGroup, setQuickGroup] = useState<LedgerGroup>('D1');
+  const [quickCategory, setQuickCategory] = useState(
+    familySettings.categories.D1.includes('Supermercado')
+      ? 'Supermercado'
+      : familySettings.categories.D1[0] ?? 'Geral'
+  );
+  const [quickAmount, setQuickAmount] = useState('');
+  const [quickMember, setQuickMember] = useState<FamilyMemberRole>(defaultMemberName);
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -303,10 +319,83 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     }
   };
 
-  const openNewModal = () => {
+  const quickPresets = useMemo(() => {
+    const presets: Array<{ label: string; group: LedgerGroup; category: string }> = [
+      { label: 'Supermercado', group: 'D1', category: 'Supermercado' },
+      { label: 'Alimentação', group: 'D1', category: 'Alimentação' },
+      { label: 'Combustível', group: 'D1', category: 'Combustível' },
+      { label: 'Padaria / Café', group: 'D1', category: 'Padaria' },
+      { label: 'Salário', group: 'R', category: familySettings.categories.R[0] ?? 'Salário' },
+    ];
+    return presets.map((p) => {
+      const groupList = familySettings.categories[p.group] ?? [];
+      const matched =
+        groupList.find((c) => c.toLowerCase() === p.category.toLowerCase()) ??
+        groupList[0] ??
+        p.category;
+      return { label: p.label, group: p.group, category: matched };
+    });
+  }, [familySettings.categories]);
+
+  const quickCategoryOptions = useMemo(() => {
+    const groups: LedgerGroup[] = ['D1', 'D2', 'R', 'RESERVA'];
+    const items: Array<{ group: LedgerGroup; category: string; prefix: string }> = [];
+    const prefixMap: Record<LedgerGroup, string> = {
+      R: 'Receitas',
+      D1: 'Essenciais',
+      D2: 'Extras & Lazer',
+      RESERVA: 'Poupança',
+    };
+    for (const grp of groups) {
+      for (const cat of familySettings.categories[grp] ?? []) {
+        items.push({ group: grp, category: cat, prefix: prefixMap[grp] });
+      }
+    }
+    return items;
+  }, [familySettings.categories]);
+
+  const handleQuickAddEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(quickAmount.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    setQuickSaving(true);
+    try {
+      await addLedgerEntry(selectedYear, selectedMonth, quickGroup, {
+        category: quickCategory,
+        amount: Number(parsed.toFixed(2)),
+        member: quickMember,
+        notes: 'Lançamento rápido',
+      });
+      setQuickAmount('');
+    } finally {
+      setQuickSaving(false);
+    }
+  };
+
+  const handleLoadDemo = async () => {
+    setDemoLoading(true);
+    try {
+      await seedSampleFamilyData(selectedYear, selectedMonth);
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const handleClearDemo = async () => {
+    setDemoLoading(true);
+    try {
+      await clearSampleFamilyData();
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const openNewModal = (preset?: { group?: LedgerGroup; category?: string }) => {
+    const targetGroup = preset?.group ?? 'D1';
+    const targetCat = preset?.category ?? familySettings.categories[targetGroup]?.[0] ?? 'Geral';
     setEditingEntry(null);
-    setFormGroup('D1');
-    setFormCategory(familySettings.categories.D1[0] ?? 'Geral');
+    setFormGroup(targetGroup);
+    setFormCategory(targetCat);
     setFormAmount('');
     setFormMember(defaultMemberName);
     setFormNotes('');
@@ -370,10 +459,10 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   };
 
   const groupLabelMap: Record<LedgerGroup, string> = {
-    R: 'Receita',
-    D1: 'Essencial (D1)',
-    D2: 'Não Essencial (D2)',
-    RESERVA: 'Reserva / Investimento',
+    R: 'Receitas',
+    D1: 'Essenciais',
+    D2: 'Extras & Lazer',
+    RESERVA: 'Poupança & Reserva',
   };
 
   const groupColorMap: Record<LedgerGroup, string> = {
@@ -535,7 +624,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
 
           <button
             type="button"
-            onClick={openNewModal}
+            onClick={() => openNewModal()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2 text-xs font-semibold text-white dark:text-[#0B1320] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
           >
             <Plus className="h-4 w-4" />
@@ -579,6 +668,143 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         </div>
       )}
 
+      {familySettings.demoSeedIds && (
+        <div className="rounded-xl border border-amber-300/70 dark:border-amber-500/35 bg-amber-50/80 dark:bg-amber-950/25 px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+            <strong>Modo Demonstração ativo:</strong> está a ver dados de exemplo para testar gráficos, alertas e objetivos. Os seus registos reais não serão afetados ao limpar.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleClearDemo()}
+            disabled={demoLoading}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320] whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {demoLoading ? 'A limpar...' : 'Limpar Dados de Exemplo'}
+          </button>
+        </div>
+      )}
+
+      {ledgerEntries.length === 0 &&
+        !familySettings.onboardingDismissed &&
+        !familySettings.demoSeedIds && (
+          <div className="rounded-xl border border-[#85D9BB]/70 dark:border-[#7CE0BD]/30 bg-white dark:bg-[#131E30] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#158060] dark:text-[#7CE0BD]">
+                  Primeiros Passos · Comece em 1 minuto
+                </p>
+                <h2 className="mt-1 font-display text-lg font-semibold text-[#162640] dark:text-white">
+                  O seu cofre familiar está pronto
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-2xl">
+                  Escolha por onde começar ou carregue um mês de exemplo completo para ver logo os gráficos e alertas em ação.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLoadDemo()}
+                  disabled={demoLoading}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320] whitespace-nowrap disabled:opacity-60 min-h-[40px]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {demoLoading ? 'A carregar...' : 'Experimentar com Dados de Exemplo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void saveFamilySettings({ ...familySettings, onboardingDismissed: true })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#162640] dark:hover:text-white min-h-[40px]"
+                >
+                  Dispensar
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+              <button
+                type="button"
+                onClick={() =>
+                  openNewModal({
+                    group: 'R',
+                    category: familySettings.categories.R[0] ?? 'Salário',
+                  })
+                }
+                className="text-left rounded-xl border border-slate-200/80 dark:border-slate-800 bg-[#F4F7FA]/70 dark:bg-[#0B1320]/70 p-4 hover:border-[#283E63]/40 dark:hover:border-[#7CE0BD]/40 transition-colors"
+              >
+                <p className="text-xs font-semibold text-[#158060] dark:text-[#7CE0BD]">
+                  1. Lançar Rendimento
+                </p>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  Registe o salário ou rendimento mensal para calcular o saldo disponível.
+                </p>
+              </button>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-[#F4F7FA]/70 dark:bg-[#0B1320]/70 p-4 flex flex-col justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[#283E63] dark:text-[#7FA6DE]">
+                    2. Registar Despesa ou Excel
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    Use a barra rápida abaixo ou importe um ficheiro Excel já preenchido.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openNewModal({ group: 'D1', category: 'Supermercado' })}
+                    className="text-xs font-semibold text-[#283E63] dark:text-[#7CE0BD] hover:underline"
+                  >
+                    + Nova despesa
+                  </button>
+                  <span className="text-slate-300 dark:text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportModal(true)}
+                    className="text-xs font-semibold text-[#158060] dark:text-[#7CE0BD] hover:underline"
+                  >
+                    Importar Excel
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-[#F4F7FA]/70 dark:bg-[#0B1320]/70 p-4 flex flex-col justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                    3. Objetivos & Categorias
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    Defina uma meta de poupança ou personalize as categorias da família.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('goals')}
+                    className="text-xs font-semibold text-[#283E63] dark:text-[#7CE0BD] hover:underline"
+                  >
+                    Ir para Objetivos
+                  </button>
+                  {onOpenCategoryReview && (
+                    <>
+                      <span className="text-slate-300 dark:text-slate-600">·</span>
+                      <button
+                        type="button"
+                        onClick={onOpenCategoryReview}
+                        className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+                      >
+                        Rever categorias
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
       {subTab === 'overview' && (
         <div className="space-y-6">
           {/* Minimalist 4-Column Hairline-Divided KPI Band */}
@@ -597,7 +823,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
 
             <div className="p-6">
               <p className="text-xs font-semibold text-[#283E63] dark:text-[#7FA6DE]">
-                Despesas Essenciais (D1)
+                Despesas Essenciais
               </p>
               <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
                 {maskEuro(monthly.essenciais)}
@@ -609,7 +835,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
 
             <div className="p-6">
               <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                Não Essenciais (D2)
+                Extras & Lazer
               </p>
               <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
                 {maskEuro(monthly.naoEssenciais)}
@@ -645,6 +871,98 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
             </div>
           </div>
 
+          {/* 1-Tap Inline Quick-Entry Strip */}
+          <form
+            onSubmit={handleQuickAddEntry}
+            className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Zap className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD] shrink-0" />
+                <span className="text-xs font-semibold text-[#162640] dark:text-white">
+                  Lançamento Rápido ({MONTH_NAMES_PT[selectedMonth - 1]})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {quickPresets.map((preset) => {
+                  const active =
+                    quickGroup === preset.group && quickCategory === preset.category;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setQuickGroup(preset.group);
+                        setQuickCategory(preset.category);
+                        quickAmountRef.current?.focus();
+                      }}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-[#283E63] bg-[#283E63]/10 text-[#283E63] dark:border-[#7CE0BD] dark:bg-[#7CE0BD]/15 dark:text-[#7CE0BD]'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <select
+                aria-label="Categoria do lançamento rápido"
+                value={`${quickGroup}::${quickCategory}`}
+                onChange={(e) => {
+                  const [g, ...rest] = e.target.value.split('::');
+                  setQuickGroup(g as LedgerGroup);
+                  setQuickCategory(rest.join('::'));
+                }}
+                className="sm:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2 text-xs sm:text-sm text-[#162640] dark:text-white min-h-[42px]"
+              >
+                {quickCategoryOptions.map((opt) => (
+                  <option key={`${opt.group}::${opt.category}`} value={`${opt.group}::${opt.category}`}>
+                    {opt.prefix} · {opt.category}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Membro do lançamento rápido"
+                value={quickMember}
+                onChange={(e) => setQuickMember(e.target.value as FamilyMemberRole)}
+                className="sm:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2 text-xs sm:text-sm text-[#162640] dark:text-white min-h-[42px]"
+              >
+                {modalMembers.map((mName) => (
+                  <option key={mName} value={mName}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                ref={quickAmountRef}
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={quickAmount}
+                onChange={(e) => setQuickAmount(e.target.value)}
+                placeholder="Montante (€)"
+                className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2 text-xs sm:text-sm font-mono text-[#162640] dark:text-white min-h-[42px]"
+                required
+              />
+
+              <button
+                type="submit"
+                disabled={quickSaving || !quickAmount}
+                className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2 text-xs font-semibold text-white dark:text-[#0B1320] disabled:opacity-50 min-h-[42px] whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {quickSaving ? 'A guardar...' : 'Registar'}
+              </button>
+            </div>
+          </form>
+
           {/* Minimalist Ledger Table — Primary Daily Workspace */}
           <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30]">
             <div className="flex flex-col gap-3 p-5 border-b border-slate-100 dark:border-slate-800/80 lg:flex-row lg:items-center lg:justify-between">
@@ -654,8 +972,8 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
                     { id: 'ALL', label: 'Todos' },
                     { id: 'R', label: 'Receitas' },
                     { id: 'D1', label: 'Essenciais' },
-                    { id: 'D2', label: 'Não Essenciais' },
-                    { id: 'RESERVA', label: 'Reservas' },
+                    { id: 'D2', label: 'Extras & Lazer' },
+                    { id: 'RESERVA', label: 'Poupança & Reserva' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -706,7 +1024,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
                         {monthly.entries.length === 0 && (
                           <button
                             type="button"
-                            onClick={openNewModal}
+                            onClick={() => openNewModal()}
                             className="inline-flex items-center gap-1.5 rounded-lg bg-[#283E63] dark:bg-[#7CE0BD] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320]"
                           >
                             <Plus className="h-3.5 w-3.5" />
@@ -1017,10 +1335,10 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
                   }}
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
                 >
-                  <option value="R">Receita (R)</option>
-                  <option value="D1">Despesa Essencial (D1)</option>
-                  <option value="D2">Despesa Não Essencial (D2)</option>
-                  <option value="RESERVA">Reserva / Fundo de Emergência</option>
+                  <option value="R">Receitas</option>
+                  <option value="D1">Despesas Essenciais</option>
+                  <option value="D2">Extras & Lazer</option>
+                  <option value="RESERVA">Poupança & Reserva</option>
                 </select>
               </div>
 
@@ -1143,6 +1461,15 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
           </div>
         </div>
       )}
+      {/* Mobile 1-Thumb Floating Quick Action Button */}
+      <button
+        type="button"
+        onClick={() => openNewModal()}
+        aria-label="Novo registo financeiro"
+        className="lg:hidden fixed bottom-20 right-4 z-30 h-12 w-12 rounded-full bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] text-white dark:text-[#0B1320] shadow-lg flex items-center justify-center transition-transform active:scale-95"
+      >
+        <Plus className="h-5 w-5" />
+      </button>
     </div>
   );
 };

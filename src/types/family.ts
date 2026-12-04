@@ -45,6 +45,14 @@ export interface FamilySettingsPayload {
   initialBalances?: InitialBalancesConfig;
   savingsGoals?: SavingsGoal[];
   closedMonths?: string[];
+  onboardingDismissed?: boolean;
+  demoSeedIds?: {
+    ledger: string[];
+    recurring: string[];
+    shopping: string[];
+    events: string[];
+    goalId?: string;
+  };
 }
 
 export interface UserVaultIndex {
@@ -148,6 +156,7 @@ export interface CalendarEventPayload {
   location?: string;
   notes?: string;
   reminderMinutes: number;
+  recurrenceMonths?: number;
 }
 
 export interface CalendarEvent extends CalendarEventPayload {

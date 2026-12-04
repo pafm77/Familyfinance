@@ -315,10 +315,10 @@ export const RecurringBudgetsView: React.FC<RecurringBudgetsViewProps> = ({
                     }}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2.5 text-sm text-[#162640] dark:text-white"
                   >
-                    <option value="R">Receita (R)</option>
-                    <option value="D1">Essencial (D1)</option>
-                    <option value="D2">Não Essencial (D2)</option>
-                    <option value="RESERVA">Reserva</option>
+                    <option value="R">Receitas</option>
+                    <option value="D1">Essenciais</option>
+                    <option value="D2">Extras & Lazer</option>
+                    <option value="RESERVA">Poupança & Reserva</option>
                   </select>
                 </div>
                 <div>

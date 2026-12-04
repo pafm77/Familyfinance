@@ -147,28 +147,87 @@ export function buildMembersFromNames(names: string[]): FamilyCustomMember[] {
   }));
 }
 
+export type HouseholdProfileId = 'individual' | 'couple' | 'family';
+
+export const HOUSEHOLD_PROFILES: Array<{
+  id: HouseholdProfileId;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'individual',
+    label: 'Individual',
+    description: '1 titular · orçamento pessoal direto',
+  },
+  {
+    id: 'couple',
+    label: 'Casal',
+    description: '2 titulares + despesas partilhadas',
+  },
+  {
+    id: 'family',
+    label: 'Família com Filhos',
+    description: 'Agregado completo · escola e casa',
+  },
+];
+
+export function buildProfileDefaultMembers(
+  profile: HouseholdProfileId,
+  primaryName: string
+): string[] {
+  const cleanPrimary = primaryName.trim() || 'Titular 1';
+  if (profile === 'individual') {
+    return [cleanPrimary];
+  }
+  if (profile === 'couple') {
+    return [cleanPrimary, 'Parceiro(a)', 'Família'];
+  }
+  return [cleanPrimary, 'Parceiro(a)', 'Filhos', 'Família'];
+}
+
 export function buildDefaultFamilySettings(options?: {
   seed2026Pdf?: boolean;
   customMemberNames?: string[];
   primaryMemberName?: string;
   categoriesVerified?: boolean;
+  profile?: HouseholdProfileId;
 }): FamilySettingsPayload {
+  const profile = options?.profile ?? 'couple';
+  const defaultProfileNames = buildProfileDefaultMembers(
+    profile,
+    options?.primaryMemberName || 'Titular 1'
+  );
   const initialNames =
     options?.customMemberNames && options.customMemberNames.length > 0
       ? options.customMemberNames
-      : [options?.primaryMemberName?.trim() || 'Titular 1', 'Parceiro(a)', 'Família'];
+      : defaultProfileNames;
+
+  const rCats =
+    profile === 'individual'
+      ? EXCEL_BASE_CATEGORIES.R.filter((c) => c !== 'Salário Cônjuge')
+      : [...EXCEL_BASE_CATEGORIES.R];
+
+  const d1Cats =
+    profile === 'family'
+      ? Array.from(new Set([...EXCEL_BASE_CATEGORIES.D1, 'Creche / Atividades Escolares']))
+      : [...EXCEL_BASE_CATEGORIES.D1];
+
+  const shoppingLists =
+    profile === 'family'
+      ? [...NEUTRAL_SHOPPING_LISTS, 'Escola & Material']
+      : [...NEUTRAL_SHOPPING_LISTS];
 
   return {
     members: buildMembersFromNames(initialNames),
     categories: {
-      R: [...EXCEL_BASE_CATEGORIES.R],
-      D1: [...EXCEL_BASE_CATEGORIES.D1],
+      R: rCats,
+      D1: d1Cats,
       D2: [...EXCEL_BASE_CATEGORIES.D2],
       RESERVA: [...EXCEL_BASE_CATEGORIES.RESERVA],
     },
-    shoppingLists: [...NEUTRAL_SHOPPING_LISTS],
+    shoppingLists,
     texts: { ...DEFAULT_TEXTS },
-    categoriesVerified: options?.categoriesVerified ?? false,
+    categoriesVerified: options?.categoriesVerified ?? true,
     categoryBudgets: {},
     initialBalances: {
       emergencyFund: 0,

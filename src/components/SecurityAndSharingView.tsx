@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   BellRing,
   Check,
   Copy,
   KeyRound,
   Lock,
+  Mail,
+  MessageCircle,
   Moon,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -47,6 +51,8 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     user,
     vault,
     members,
+    isGuestDemo,
+    exitGuestDemo,
     familySettings,
     lockVault,
     signOutUser,
@@ -60,7 +66,9 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
 
   const isOnline = useOnlineStatus();
   const [inviteCode, setInviteCode] = useState('');
+  const [inviteQrDataUrl, setInviteQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copiedInviteMsg, setCopiedInviteMsg] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
   const [verifyMsg, setVerifyMsg] = useState('');
   const [sendingVerify, setSendingVerify] = useState(false);
@@ -68,6 +76,16 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
   const [targetMonths, setTargetMonths] = useState(vault?.emergencyFundTargetMonths ?? 6);
+
+  const appOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://famfinanceapp.vercel.app';
+  const [friendEmail, setFriendEmail] = useState('');
+  const [friendSubject] = useState('Sugestão: Family Finance para gerir o orçamento familiar');
+  const [friendMessage, setFriendMessage] = useState(
+    () =>
+      `Olá!\n\nTenho usado o Family Finance para organizar o orçamento da casa, listas de compras e lembretes de despesas, e lembrei-me de ti.\n\nCada pessoa cria o seu próprio cofre encriptado (ninguém vê as contas dos outros) e ainda dá para experimentar sem registo.\n\nExperimenta aqui: ${appOrigin}`
+  );
+  const [friendCopied, setFriendCopied] = useState(false);
 
   // Customization draft state
   const [familyNameDraft, setFamilyNameDraft] = useState(vault?.name ?? '');
@@ -87,10 +105,41 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     setDraft(familySettings);
   }, [familySettings]);
 
+  const inviteUrl = inviteCode
+    ? `${appOrigin}/?invite=${encodeURIComponent(inviteCode)}`
+    : '';
+
+  const inviteShareText = inviteUrl
+    ? `Olá! Convido-te a juntar-te ao nosso espaço "${vault?.name ?? 'Família'}" no Family Finance.\n\n1. Abre este link: ${inviteUrl}\n2. Entra ou cria a tua conta pessoal\n3. Usa o código de convite: ${inviteCode}\n4. Introduz o Código Secreto do Cofre que te envio em privado.`
+    : '';
+
+  useEffect(() => {
+    let active = true;
+    if (!inviteUrl) {
+      setInviteQrDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(inviteUrl, {
+      width: 180,
+      margin: 1,
+      color: { dark: '#162640', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setInviteQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setInviteQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [inviteUrl]);
+
   const handleGenerateInvite = async () => {
     const code = await createInviteCode();
     setInviteCode(code);
     setCopied(false);
+    setCopiedInviteMsg(false);
   };
 
   const handleCopyInvite = async () => {
@@ -98,6 +147,19 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     await navigator.clipboard.writeText(inviteCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
+  };
+
+  const handleCopyInviteLinkAndMessage = async () => {
+    if (!inviteShareText) return;
+    await navigator.clipboard.writeText(inviteShareText);
+    setCopiedInviteMsg(true);
+    setTimeout(() => setCopiedInviteMsg(false), 3000);
+  };
+
+  const handleCopyFriendMessage = async () => {
+    await navigator.clipboard.writeText(friendMessage);
+    setFriendCopied(true);
+    setTimeout(() => setFriendCopied(false), 3000);
   };
 
   const handleSync = async () => {
@@ -250,13 +312,13 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
     }));
   };
 
-  const isOwner = user && vault && vault.ownerUid === user.uid;
+  const isOwner = !isGuestDemo && user && vault && vault.ownerUid === user.uid;
 
   const categoryTabMeta: Array<{ id: CategoryTab; label: string }> = [
-    { id: 'R', label: 'Receitas (R)' },
-    { id: 'D1', label: 'Essenciais (D1)' },
-    { id: 'D2', label: 'Não Essenciais (D2)' },
-    { id: 'RESERVA', label: 'Reservas' },
+    { id: 'R', label: 'Receitas' },
+    { id: 'D1', label: 'Essenciais' },
+    { id: 'D2', label: 'Extras & Lazer' },
+    { id: 'RESERVA', label: 'Poupança & Reserva' },
     { id: 'SHOPPING', label: 'Listas de Compras' },
   ];
 
@@ -673,38 +735,48 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
               <span>Ligação</span>
               <strong
                 className={`font-medium ${
-                  isOnline
+                  isGuestDemo
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : isOnline
                     ? 'text-[#158060] dark:text-[#7CE0BD]'
                     : 'text-amber-700 dark:text-amber-400'
                 }`}
               >
-                {isOnline ? 'Online · Sincronizado' : 'Offline · Cache local'}
+                {isGuestDemo
+                  ? 'Modo Demonstração (browser local)'
+                  : isOnline
+                  ? 'Online · Sincronizado'
+                  : 'Offline · Cache local'}
               </strong>
             </div>
-            <div className="flex justify-between gap-2">
-              <span>Conta</span>
-              <strong className="font-medium text-[#162640] dark:text-white truncate">{user?.email}</strong>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span>E-mail</span>
-              {user?.emailVerified ? (
-                <strong className="font-medium text-[#158060] dark:text-[#7CE0BD]">Verificado</strong>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">Não verificado (opcional)</span>
-                  <button
-                    type="button"
-                    onClick={handleSendVerification}
-                    disabled={sendingVerify}
-                    className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-[#283E63] dark:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    {sendingVerify ? 'A enviar...' : 'Enviar e-mail'}
-                  </button>
+            {!isGuestDemo && (
+              <>
+                <div className="flex justify-between gap-2">
+                  <span>Conta</span>
+                  <strong className="font-medium text-[#162640] dark:text-white truncate">{user?.email}</strong>
                 </div>
-              )}
-            </div>
-            {verifyMsg && (
-              <p className="text-[11px] text-[#158060] dark:text-[#7CE0BD]">{verifyMsg}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <span>E-mail</span>
+                  {user?.emailVerified ? (
+                    <strong className="font-medium text-[#158060] dark:text-[#7CE0BD]">Verificado</strong>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Não verificado (opcional)</span>
+                      <button
+                        type="button"
+                        onClick={handleSendVerification}
+                        disabled={sendingVerify}
+                        className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-[#283E63] dark:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        {sendingVerify ? 'A enviar...' : 'Enviar e-mail'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {verifyMsg && (
+                  <p className="text-[11px] text-[#158060] dark:text-[#7CE0BD]">{verifyMsg}</p>
+                )}
+              </>
             )}
           </div>
 
@@ -732,21 +804,33 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={lockVault}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 min-h-[40px]"
-            >
-              <Lock className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
-              Bloquear Cofre
-            </button>
-            <button
-              type="button"
-              onClick={signOutUser}
-              className="inline-flex items-center gap-2 rounded-lg border border-rose-200 dark:border-rose-900/50 px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 min-h-[40px]"
-            >
-              Terminar Sessão
-            </button>
+            {isGuestDemo ? (
+              <button
+                type="button"
+                onClick={exitGuestDemo}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2 text-xs font-semibold text-white dark:text-[#0B1320] min-h-[40px]"
+              >
+                Criar Conta Grátis
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={lockVault}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 min-h-[40px]"
+                >
+                  <Lock className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
+                  Bloquear Cofre
+                </button>
+                <button
+                  type="button"
+                  onClick={signOutUser}
+                  className="inline-flex items-center gap-2 rounded-lg border border-rose-200 dark:border-rose-900/50 px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 min-h-[40px]"
+                >
+                  Terminar Sessão
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -757,7 +841,7 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
                 Contas Partilhadas & Dispositivos
               </h3>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Sincronização em Web, Android e iOS
+                Convide o seu cônjuge ou familiares em 1 clique por link, QR Code ou WhatsApp
               </p>
             </div>
             <Users className="h-5 w-5 text-[#158060] dark:text-[#7CE0BD] shrink-0" />
@@ -780,52 +864,111 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
             ))}
           </div>
 
-          {isOwner && (
-            <div className="space-y-3 border-t border-slate-100 dark:border-slate-800/80 pt-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleGenerateInvite}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320] min-h-[40px]"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Gerar Convite
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSync}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 min-h-[40px]"
-                >
-                  <RefreshCw className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
-                  Sincronizar
-                </button>
-              </div>
-
-              {inviteCode && (
-                <div className="rounded-xl border border-[#85D9BB] dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#283E63] dark:text-[#7CE0BD] break-all">
-                      {inviteCode}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyInvite}
-                      className="inline-flex items-center gap-1 rounded-md bg-white dark:bg-[#0B1320] border border-[#85D9BB] dark:border-[#7CE0BD]/30 px-2.5 py-1 text-xs font-medium text-[#283E63] dark:text-[#7CE0BD] shrink-0"
-                    >
-                      {copied ? <Check className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copied ? 'Copiado' : 'Copiar'}
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                    Partilhe este código único e a Chave Secreta E2EE com o outro membro da família.
-                  </p>
-                </div>
-              )}
-
-              {syncMessage && (
-                <p className="text-xs text-[#158060] dark:text-[#7CE0BD] font-medium">{syncMessage}</p>
-              )}
+          {isGuestDemo ? (
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] p-4 space-y-2.5">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Crie uma conta gratuita para gerar convites por link/QR Code e sincronizar o seu agregado entre telemóvel e computador.
+              </p>
+              <button
+                type="button"
+                onClick={exitGuestDemo}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320] min-h-[40px]"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Criar Conta Grátis
+              </button>
             </div>
+          ) : (
+            isOwner && (
+              <div className="space-y-3 border-t border-slate-100 dark:border-slate-800/80 pt-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleGenerateInvite}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320] min-h-[40px]"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Gerar Link & QR de Convite
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSync}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 min-h-[40px]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
+                    Sincronizar
+                  </button>
+                </div>
+
+                {inviteCode && (
+                  <div className="rounded-xl border border-[#85D9BB] dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 p-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      {inviteQrDataUrl && (
+                        <div className="shrink-0 self-start rounded-lg border border-slate-200 bg-white p-1.5">
+                          <img
+                            src={inviteQrDataUrl}
+                            alt="QR Code de convite familiar"
+                            className="h-32 w-32 object-contain"
+                          />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-semibold text-[#283E63] dark:text-[#7CE0BD] break-all">
+                            {inviteCode}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyInvite}
+                            className="inline-flex items-center gap-1 rounded-md bg-white dark:bg-[#0B1320] border border-[#85D9BB] dark:border-[#7CE0BD]/30 px-2.5 py-1 text-xs font-medium text-[#283E63] dark:text-[#7CE0BD] shrink-0"
+                          >
+                            {copied ? (
+                              <Check className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            {copied ? 'Copiado' : 'Copiar Código'}
+                          </button>
+                        </div>
+
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Leia o QR Code no telemóvel do seu cônjuge ou envie o link direto abaixo. Depois partilhe o Código Secreto E2EE em privado.
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={handleCopyInviteLinkAndMessage}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#85D9BB] dark:border-[#7CE0BD]/30 bg-white dark:bg-[#0B1320] px-3 py-1.5 text-xs font-medium text-[#283E63] dark:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[36px]"
+                          >
+                            {copiedInviteMsg ? (
+                              <Check className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            {copiedInviteMsg ? 'Link Copiado' : 'Copiar Link & Mensagem'}
+                          </button>
+
+                          <a
+                            href={`https://wa.me/?text=${encodeURIComponent(inviteShareText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#158060] hover:bg-[#11694F] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#0B1320] min-h-[36px]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Enviar por WhatsApp
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {syncMessage && (
+                  <p className="text-xs text-[#158060] dark:text-[#7CE0BD] font-medium">{syncMessage}</p>
+                )}
+              </div>
+            )
           )}
 
           <div className="border-t border-slate-100 dark:border-slate-800/80 pt-4 flex flex-wrap items-center gap-2">
@@ -856,6 +999,83 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
             <span>
               Instale no ecrã principal em Android ou iOS para experiência nativa e cache offline.
             </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Recommend App to a Friend Card (Private & Independent Account) */}
+      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-6 space-y-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-4">
+          <div>
+            <h3 className="font-display text-base font-semibold text-[#162640] dark:text-white">
+              Recomendar a App a um Amigo
+            </h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Envie um convite por e-mail ou WhatsApp para um amigo experimentar a aplicação. Cada pessoa cria o seu próprio cofre privado — ninguém tem acesso às suas contas.
+            </p>
+          </div>
+          <Share2 className="h-5 w-5 text-[#283E63] dark:text-[#7CE0BD] shrink-0" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-5 space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                E-mail do amigo (opcional)
+              </label>
+              <input
+                type="email"
+                value={friendEmail}
+                onChange={(e) => setFriendEmail(e.target.value)}
+                placeholder="amigo@exemplo.pt"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-[#162640] dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`mailto:${encodeURIComponent(friendEmail.trim())}?subject=${encodeURIComponent(friendSubject)}&body=${encodeURIComponent(friendMessage)}`}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2.5 text-xs font-semibold text-white dark:text-[#0B1320] min-h-[40px]"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                Enviar E-mail Predefinido
+              </a>
+
+              <button
+                type="button"
+                onClick={handleCopyFriendMessage}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 min-h-[40px]"
+              >
+                {friendCopied ? (
+                  <Check className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {friendCopied ? 'Mensagem Copiada' : 'Copiar Mensagem'}
+              </button>
+
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(friendMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#85D9BB] dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 px-3.5 py-2.5 text-xs font-medium text-[#158060] dark:text-[#7CE0BD] hover:bg-[#85D9BB]/25 dark:hover:bg-[#7CE0BD]/20 min-h-[40px]"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp
+              </a>
+            </div>
+          </div>
+
+          <div className="md:col-span-7">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              Mensagem predefinida (pode editar antes de enviar)
+            </label>
+            <textarea
+              rows={5}
+              value={friendMessage}
+              onChange={(e) => setFriendMessage(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-xs text-[#162640] dark:text-white leading-relaxed focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
+            />
           </div>
         </div>
       </div>

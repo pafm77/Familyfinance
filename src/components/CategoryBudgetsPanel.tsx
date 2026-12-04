@@ -137,8 +137,8 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F4F7FA] dark:bg-[#0B1320] p-1">
           {(
             [
-              { id: 'D1', label: 'Essenciais (D1)' },
-              { id: 'D2', label: 'Não Essenciais (D2)' },
+              { id: 'D1', label: 'Essenciais' },
+              { id: 'D2', label: 'Extras & Lazer' },
               { id: 'CONFIGURED', label: 'Ativos / Com Gasto' },
             ] as const
           ).map((tab) => (
@@ -177,7 +177,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
       <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-96 overflow-y-auto pr-1">
         {rows.length === 0 ? (
           <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-            Nenhuma categoria com limite ou movimento neste mês. Selecione D1 ou D2 para definir limites.
+            Nenhuma categoria com limite ou movimento neste mês. Selecione Essenciais ou Extras & Lazer para definir limites.
           </p>
         ) : (
           rows.map(({ cat, group }) => {
@@ -198,7 +198,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
                       {cat}
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                      {group === 'D1' ? 'Essencial (D1)' : 'Não Essencial (D2)'}
+                      {group === 'D1' ? 'Essenciais' : 'Extras & Lazer'}
                     </p>
                   </div>
 

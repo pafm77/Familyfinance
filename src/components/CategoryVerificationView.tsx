@@ -18,25 +18,25 @@ const GROUP_META: Array<{
 }> = [
   {
     id: 'R',
-    title: 'Receitas (R)',
+    title: 'Receitas',
     description: 'Fontes de rendimento do agregado familiar',
     accentClass: 'text-[#158060] dark:text-[#7CE0BD]',
   },
   {
     id: 'D1',
-    title: 'Despesas Essenciais (D1)',
+    title: 'Despesas Essenciais',
     description: 'Habitação, serviços, alimentação, transportes, seguros e saúde',
     accentClass: 'text-[#283E63] dark:text-[#7FA6DE]',
   },
   {
     id: 'D2',
-    title: 'Despesas Não Essenciais (D2)',
+    title: 'Extras & Lazer',
     description: 'Lazer, subscrições, compras online e extras',
     accentClass: 'text-amber-700 dark:text-amber-400',
   },
   {
     id: 'RESERVA',
-    title: 'Reservas Mensais',
+    title: 'Poupança & Reserva',
     description: 'Investimentos e fundo de emergência',
     accentClass: 'text-sky-700 dark:text-sky-400',
   },
@@ -64,7 +64,9 @@ function buildInitialReviewCategories(
   };
 }
 
-export const CategoryVerificationView: React.FC = () => {
+export const CategoryVerificationView: React.FC<{ onDone?: () => void }> = ({
+  onDone,
+}) => {
   const {
     vault,
     familySettings,
@@ -173,6 +175,7 @@ export const CategoryVerificationView: React.FC = () => {
         categoriesVerified: true,
       };
       await saveFamilySettings(nextPayload);
+      onDone?.();
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Não foi possível guardar as categorias.'
@@ -284,7 +287,7 @@ export const CategoryVerificationView: React.FC = () => {
                       handleAddCategory(group.id);
                     }
                   }}
-                  placeholder={`Nova categoria em ${group.id}...`}
+                  placeholder={`Nova categoria em ${group.title}...`}
                   className="flex-1 min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] px-3 py-2 text-xs text-[#162640] dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
                 />
                 <button
@@ -308,14 +311,25 @@ export const CategoryVerificationView: React.FC = () => {
       )}
 
       <div className="sticky bottom-4 z-20 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#131E30]/95 backdrop-blur-md p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={handleResetExcel}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[42px]"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Repor Categorias do Excel
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onDone && (
+            <button
+              type="button"
+              onClick={onDone}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[42px]"
+            >
+              Voltar ao Painel
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleResetExcel}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[42px]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Repor Categorias do Excel
+          </button>
+        </div>
 
         <button
           type="submit"
@@ -323,7 +337,7 @@ export const CategoryVerificationView: React.FC = () => {
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-6 py-2.5 text-sm font-semibold text-white dark:text-[#0B1320] disabled:opacity-60 transition-colors min-h-[44px] w-full sm:w-auto"
         >
           <CheckCircle2 className="h-4 w-4" />
-          {saving ? 'A guardar e iniciar...' : 'Concordo com as Categorias · Começar'}
+          {saving ? 'A guardar...' : 'Guardar Categorias'}
         </button>
       </div>
     </form>

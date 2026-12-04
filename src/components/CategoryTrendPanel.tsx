@@ -18,10 +18,10 @@ interface CategoryOption {
 }
 
 const GROUP_LABELS: Record<LedgerGroup, string> = {
-  D1: 'Essenciais (D1)',
-  D2: 'Não Essenciais (D2)',
-  R: 'Receitas (R)',
-  RESERVA: 'Reservas',
+  D1: 'Essenciais',
+  D2: 'Extras & Lazer',
+  R: 'Receitas',
+  RESERVA: 'Poupança & Reserva',
 };
 
 export const CategoryTrendPanel: React.FC<CategoryTrendPanelProps> = ({

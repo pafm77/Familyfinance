@@ -96,6 +96,9 @@ interface FamilyVaultContextValue {
   members: FamilyMember[];
   vaultKey: CryptoKey | null;
   isUnlocked: boolean;
+  isGuestDemo: boolean;
+  enterGuestDemo: (year?: number, month?: number) => void;
+  exitGuestDemo: () => void;
   ledgerEntries: LedgerEntry[];
   recurringRules: RecurringRule[];
   shoppingItems: ShoppingItem[];
@@ -130,6 +133,7 @@ interface FamilyVaultContextValue {
   deleteShoppingItem: (itemId: string) => Promise<void>;
   checkoutShoppingToBudget: (month: number, year: number) => Promise<number>;
   addCalendarEvent: (dateKey: string, payload: CalendarEventPayload) => Promise<void>;
+  updateCalendarEvent: (eventId: string, dateKey: string, payload: CalendarEventPayload) => Promise<void>;
   deleteCalendarEvent: (eventId: string) => Promise<void>;
   markNotificationRead: (notifId: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
@@ -141,6 +145,8 @@ interface FamilyVaultContextValue {
     items: BatchLedgerImportItem[],
     options?: { replaceYear?: number }
   ) => Promise<number>;
+  seedSampleFamilyData: (year: number, month: number) => Promise<void>;
+  clearSampleFamilyData: () => Promise<void>;
 }
 
 const FamilyVaultContext = createContext<FamilyVaultContextValue | null>(null);
@@ -160,6 +166,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [vault, setVault] = useState<FamilyVault | null>(null);
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
+  const [isGuestDemo, setIsGuestDemo] = useState(false);
 
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
   const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
@@ -182,7 +189,9 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
-      if (!firebaseUser) {
+      if (firebaseUser) {
+        setIsGuestDemo(false);
+      } else {
         setUserIndex(null);
         setVault(null);
         setMembers([]);
@@ -630,11 +639,160 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const signOutUser = async () => {
+    if (isGuestDemo) {
+      exitGuestDemo();
+      return;
+    }
     if (vault?.id) {
       await clearTrustedDeviceKey(vault.id);
     }
     setVaultKey(null);
     await signOut(auth);
+  };
+
+  const enterGuestDemo = (year?: number, month?: number) => {
+    const now = new Date();
+    const targetYear = year ?? now.getFullYear();
+    const targetMonth = month ?? now.getMonth() + 1;
+    const prevMonth = targetMonth === 1 ? 12 : targetMonth - 1;
+    const prevYear = targetMonth === 1 ? targetYear - 1 : targetYear;
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const demoId = 'demo_local';
+
+    const demoSettings = buildDefaultFamilySettings({
+      profile: 'couple',
+      customMemberNames: ['Ana', 'João', 'Família'],
+      primaryMemberName: 'Ana',
+      categoriesVerified: true,
+    });
+    demoSettings.onboardingDismissed = true;
+    demoSettings.savingsGoals = [
+      {
+        id: 'goal_demo_guest',
+        title: 'Férias de Verão',
+        targetAmount: 1800,
+        currentAmount: 720,
+        notes: 'Poupança mensal em família',
+      },
+    ];
+    demoSettings.categoryBudgets = {
+      Supermercado: 420,
+      Eletricidade: 95,
+      Combustível: 140,
+      Ginásio: 50,
+    };
+
+    const nowMs = Date.now();
+    const demoEntries: LedgerEntry[] = [
+      { id: 'demo_l1', familyId: demoId, year: targetYear, month: targetMonth, group: 'R', category: 'Salário', amount: 1750, member: 'Ana', notes: 'Vencimento mensal', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l2', familyId: demoId, year: targetYear, month: targetMonth, group: 'R', category: 'Salário Cônjuge', amount: 1520, member: 'João', notes: 'Vencimento mensal', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l3', familyId: demoId, year: targetYear, month: targetMonth, group: 'D1', category: 'Prestação/Renda Imóvel', amount: 740, member: 'Família', notes: 'Habitação', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l4', familyId: demoId, year: targetYear, month: targetMonth, group: 'D1', category: 'Supermercado', amount: 365, member: 'Família', notes: 'Compras semanais', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l5', familyId: demoId, year: targetYear, month: targetMonth, group: 'D1', category: 'Eletricidade', amount: 82.4, member: 'Família', notes: 'Fatura mensal', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l6', familyId: demoId, year: targetYear, month: targetMonth, group: 'D1', category: 'Combustível', amount: 118, member: 'João', notes: 'Deslocações', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l7', familyId: demoId, year: targetYear, month: targetMonth, group: 'D2', category: 'Ginásio', amount: 45, member: 'Ana', notes: 'Mensalidade', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l8', familyId: demoId, year: targetYear, month: targetMonth, group: 'D2', category: 'Subscrições', amount: 19.99, member: 'Família', notes: 'Streaming', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l9', familyId: demoId, year: targetYear, month: targetMonth, group: 'RESERVA', category: 'Montante Investido no mês', amount: 280, member: 'Família', notes: 'Plano mensal', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l10', familyId: demoId, year: targetYear, month: targetMonth, group: 'RESERVA', category: 'Total de Investimentos no Fundo de Emergência (Curto Prazo)', amount: 200, member: 'Família', notes: 'Reserva segurança', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l11', familyId: demoId, year: prevYear, month: prevMonth, group: 'R', category: 'Salário', amount: 1750, member: 'Ana', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l12', familyId: demoId, year: prevYear, month: prevMonth, group: 'R', category: 'Salário Cônjuge', amount: 1520, member: 'João', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l13', familyId: demoId, year: prevYear, month: prevMonth, group: 'D1', category: 'Prestação/Renda Imóvel', amount: 740, member: 'Família', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_l14', familyId: demoId, year: prevYear, month: prevMonth, group: 'D1', category: 'Supermercado', amount: 392, member: 'Família', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+    ];
+
+    const demoRecurring: RecurringRule[] = [
+      { id: 'demo_r1', familyId: demoId, group: 'D1', active: true, category: 'Prestação/Renda Imóvel', expectedAmount: 740, monthlyCap: 760, dayOfMonth: 2, frequency: 'monthly', activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], member: 'Família', notes: 'Débito direto', createdBy: 'demo_u1', authorizedUids: ['demo_u1'] },
+      { id: 'demo_r2', familyId: demoId, group: 'D1', active: true, category: 'Internet', expectedAmount: 42.9, monthlyCap: 50, dayOfMonth: 15, frequency: 'monthly', activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], member: 'Família', notes: 'Fibra casa', createdBy: 'demo_u1', authorizedUids: ['demo_u1'] },
+    ];
+
+    const demoShopping: ShoppingItem[] = [
+      { id: 'demo_s1', familyId: demoId, checked: false, title: 'Leite meio-gordo (6x)', listName: 'Supermercado', budgetCategory: 'Supermercado', quantity: '1 pack', estimatedPrice: 5.4, assignee: 'Todos', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_s2', familyId: demoId, checked: true, title: 'Café em grão', listName: 'Supermercado', budgetCategory: 'Supermercado', quantity: '500g', estimatedPrice: 9.8, assignee: 'Ana', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+      { id: 'demo_s3', familyId: demoId, checked: false, title: 'Detergente roupa', listName: 'Casa', budgetCategory: 'Supermercado', quantity: '1 unid.', estimatedPrice: 11.5, assignee: 'João', createdBy: 'demo_u1', authorizedUids: ['demo_u1'], createdAtMs: nowMs },
+    ];
+
+    const nextM = targetMonth === 12 ? 1 : targetMonth + 1;
+    const nextY = targetMonth === 12 ? targetYear + 1 : targetYear;
+    const demoEvents: CalendarEvent[] = [
+      {
+        id: 'demo_e1',
+        familyId: demoId,
+        dateKey: `${targetYear}-${pad2(targetMonth)}-${pad2(Math.min(25, new Date(targetYear, targetMonth, 0).getDate()))}`,
+        title: 'Revisão mensal de contas',
+        time: '20:30',
+        member: 'Família',
+        kind: 'financeiro',
+        notes: 'Lembrete mensal',
+        reminderMinutes: 60,
+        recurrenceMonths: 1,
+        createdBy: 'demo_u1',
+        authorizedUids: ['demo_u1'],
+      },
+      {
+        id: 'demo_e2',
+        familyId: demoId,
+        dateKey: `${nextY}-${pad2(nextM)}-12`,
+        title: 'Seguro Automóvel',
+        time: '10:00',
+        member: 'João',
+        kind: 'financeiro',
+        notes: 'Renovação anual',
+        reminderMinutes: 60,
+        recurrenceMonths: 12,
+        createdBy: 'demo_u1',
+        authorizedUids: ['demo_u1'],
+      },
+    ];
+
+    setIsGuestDemo(true);
+    setVault({
+      id: demoId,
+      name: 'Família Exemplo (Demo)',
+      ownerUid: 'demo_u1',
+      memberUids: ['demo_u1'],
+      e2eeSalt: 'demo',
+      e2eeVerifier: 'demo',
+      e2eeVerifierIv: 'demo',
+      emergencyFundTargetMonths: 6,
+    });
+    setUserIndex({ uid: 'demo_u1', familyId: demoId, displayLabel: 'Ana' });
+    setMembers([
+      { uid: 'demo_u1', familyOwnerUid: 'demo_u1', role: 'admin', displayLabel: 'Ana' },
+      { uid: 'demo_u2', familyOwnerUid: 'demo_u1', role: 'partner', displayLabel: 'João' },
+    ]);
+    setRemoteSettings(demoSettings);
+    setLedgerEntries(demoEntries);
+    setRecurringRules(demoRecurring);
+    setShoppingItems(demoShopping);
+    setCalendarEvents(demoEvents);
+    setNotifications([
+      {
+        id: 'demo_n1',
+        familyId: demoId,
+        title: 'Bem-vindo ao Modo Demonstração',
+        message: 'Explore livremente todas as funcionalidades. Nada é gravado na nuvem até criar a sua conta.',
+        kind: 'sistema',
+        authorLabel: 'Family Finance',
+        createdBy: 'demo_u1',
+        authorizedUids: ['demo_u1'],
+        readByUids: [],
+        createdAtMs: nowMs,
+      },
+    ]);
+  };
+
+  const exitGuestDemo = () => {
+    setIsGuestDemo(false);
+    setUserIndex(null);
+    setVault(null);
+    setMembers([]);
+    setVaultKey(null);
+    setLedgerEntries([]);
+    setRecurringRules([]);
+    setShoppingItems([]);
+    setCalendarEvents([]);
+    setNotifications([]);
+    setRemoteSettings(null);
   };
 
   const pushFamilyNotification = useCallback(
@@ -971,6 +1129,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const lockVault = async () => {
+    if (isGuestDemo) {
+      exitGuestDemo();
+      return;
+    }
     if (vault?.id) {
       await clearTrustedDeviceKey(vault.id);
     }
@@ -1001,10 +1163,15 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateEmergencyTargetMonths = async (months: number) => {
+    const cleanMonths = Math.max(1, Math.min(36, Math.round(months)));
+    if (isGuestDemo && vault) {
+      setVault({ ...vault, emergencyFundTargetMonths: cleanMonths });
+      return;
+    }
     if (!vault) return;
     try {
       await updateDoc(doc(db, 'families', vault.id), {
-        emergencyFundTargetMonths: Math.max(1, Math.min(36, Math.round(months))),
+        emergencyFundTargetMonths: cleanMonths,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -1013,9 +1180,13 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateFamilyName = async (name: string) => {
-    if (!vault) return;
     const trimmed = name.trim().slice(0, 80);
     if (!trimmed) return;
+    if (isGuestDemo && vault) {
+      setVault({ ...vault, name: trimmed });
+      return;
+    }
+    if (!vault) return;
     try {
       await updateDoc(doc(db, 'families', vault.id), {
         name: trimmed,
@@ -1027,6 +1198,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const saveFamilySettings = async (next: FamilySettingsPayload) => {
+    if (isGuestDemo) {
+      setRemoteSettings(next);
+      return;
+    }
     if (!user || !vault || !vaultKey) return;
     const env = await encryptJson<FamilySettingsPayload>(vaultKey, next);
     const ref = doc(db, 'families', vault.id, 'settings', 'preferences');
@@ -1063,6 +1238,24 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     group: LedgerGroup,
     payload: LedgerEntryPayload
   ) => {
+    if (isGuestDemo && vault) {
+      const entryId = generateSecureId('ldg');
+      setLedgerEntries((prev) => [
+        ...prev,
+        {
+          id: entryId,
+          familyId: vault.id,
+          year,
+          month,
+          group,
+          ...payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+          createdAtMs: Date.now(),
+        },
+      ]);
+      return;
+    }
     if (!user || !vault || !vaultKey) return;
     const entryId = generateSecureId('ldg');
     const env = await encryptJson(vaultKey, payload);
@@ -1097,6 +1290,14 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     group: LedgerGroup,
     payload: LedgerEntryPayload
   ) => {
+    if (isGuestDemo) {
+      setLedgerEntries((prev) =>
+        prev.map((e) =>
+          e.id === entry.id ? { ...e, year, month, group, ...payload } : e
+        )
+      );
+      return;
+    }
     if (!vault || !vaultKey) return;
     const env = await encryptJson(vaultKey, payload);
     try {
@@ -1115,6 +1316,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteLedgerEntry = async (entryId: string) => {
+    if (isGuestDemo) {
+      setLedgerEntries((prev) => prev.filter((e) => e.id !== entryId));
+      return;
+    }
     if (!vault) return;
     try {
       await deleteDoc(doc(db, 'families', vault.id, 'ledger', entryId));
@@ -1128,6 +1333,22 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     payload: RecurringRulePayload,
     active = true
   ) => {
+    if (isGuestDemo && vault) {
+      const ruleId = generateSecureId('rec');
+      setRecurringRules((prev) => [
+        ...prev,
+        {
+          id: ruleId,
+          familyId: vault.id,
+          group,
+          active,
+          ...payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+        },
+      ]);
+      return;
+    }
     if (!user || !vault || !vaultKey) return;
     const ruleId = generateSecureId('rec');
     const env = await encryptJson(vaultKey, payload);
@@ -1150,6 +1371,12 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const toggleRecurringRule = async (rule: RecurringRule) => {
+    if (isGuestDemo) {
+      setRecurringRules((prev) =>
+        prev.map((r) => (r.id === rule.id ? { ...r, active: !r.active } : r))
+      );
+      return;
+    }
     if (!vault) return;
     try {
       await updateDoc(doc(db, 'families', vault.id, 'recurring', rule.id), {
@@ -1162,6 +1389,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteRecurringRule = async (ruleId: string) => {
+    if (isGuestDemo) {
+      setRecurringRules((prev) => prev.filter((r) => r.id !== ruleId));
+      return;
+    }
     if (!vault) return;
     try {
       await deleteDoc(doc(db, 'families', vault.id, 'recurring', ruleId));
@@ -1171,6 +1402,32 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const applyRecurringToMonth = async (year: number, month: number): Promise<number> => {
+    if (isGuestDemo && vault) {
+      const existingCats = new Set(
+        ledgerEntries.filter((e) => e.year === year && e.month === month).map((e) => e.category)
+      );
+      const rulesToApply = recurringRules.filter(
+        (r) => r.active && r.activeMonths.includes(month) && !existingCats.has(r.category)
+      );
+      if (rulesToApply.length === 0) return 0;
+      const added: LedgerEntry[] = rulesToApply.map((rule) => ({
+        id: generateSecureId('ldg'),
+        familyId: vault.id,
+        year,
+        month,
+        group: rule.group,
+        category: rule.category,
+        amount: rule.expectedAmount,
+        member: rule.member,
+        notes: 'Aplicado automaticamente por regra recorrente',
+        recurringId: rule.id,
+        createdBy: 'demo_u1',
+        authorizedUids: ['demo_u1'],
+        createdAtMs: Date.now(),
+      }));
+      setLedgerEntries((prev) => [...prev, ...added]);
+      return added.length;
+    }
     if (!user || !vault || !vaultKey) return 0;
     const existingCats = new Set(
       ledgerEntries.filter((e) => e.year === year && e.month === month).map((e) => e.category)
@@ -1222,13 +1479,24 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     targetYear: number,
     targetMonth: number
   ): Promise<number> => {
-    if (!user || !vault || !vaultKey) return 0;
     const prevMonth = targetMonth === 1 ? 12 : targetMonth - 1;
     const prevYear = targetMonth === 1 ? targetYear - 1 : targetYear;
     const sourceEntries = ledgerEntries.filter(
       (e) => e.year === prevYear && e.month === prevMonth
     );
     if (sourceEntries.length === 0) return 0;
+    if (isGuestDemo && vault) {
+      const cloned: LedgerEntry[] = sourceEntries.map((src) => ({
+        ...src,
+        id: generateSecureId('ldg'),
+        year: targetYear,
+        month: targetMonth,
+        createdAtMs: Date.now(),
+      }));
+      setLedgerEntries((prev) => [...prev, ...cloned]);
+      return cloned.length;
+    }
+    if (!user || !vault || !vaultKey) return 0;
 
     let copied = 0;
     for (let i = 0; i < sourceEntries.length; i += 250) {
@@ -1276,6 +1544,21 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const addShoppingItem = async (payload: ShoppingItemPayload) => {
+    if (isGuestDemo && vault) {
+      setShoppingItems((prev) => [
+        ...prev,
+        {
+          id: generateSecureId('shp'),
+          familyId: vault.id,
+          checked: false,
+          ...payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+          createdAtMs: Date.now(),
+        },
+      ]);
+      return;
+    }
     if (!user || !vault || !vaultKey) return;
     const itemId = generateSecureId('shp');
     const env = await encryptJson(vaultKey, payload);
@@ -1302,6 +1585,12 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const toggleShoppingItem = async (item: ShoppingItem) => {
+    if (isGuestDemo) {
+      setShoppingItems((prev) =>
+        prev.map((i) => (i.id === item.id ? { ...i, checked: !i.checked } : i))
+      );
+      return;
+    }
     if (!vault) return;
     try {
       await updateDoc(doc(db, 'families', vault.id, 'shopping', item.id), {
@@ -1314,6 +1603,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteShoppingItem = async (itemId: string) => {
+    if (isGuestDemo) {
+      setShoppingItems((prev) => prev.filter((i) => i.id !== itemId));
+      return;
+    }
     if (!vault) return;
     try {
       await deleteDoc(doc(db, 'families', vault.id, 'shopping', itemId));
@@ -1323,9 +1616,33 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const checkoutShoppingToBudget = async (month: number, year: number): Promise<number> => {
-    if (!user || !vault || !vaultKey) return 0;
     const checkedItems = shoppingItems.filter((i) => i.checked);
     if (checkedItems.length === 0) return 0;
+    if (isGuestDemo && vault) {
+      const total = checkedItems.reduce((acc, i) => acc + i.estimatedPrice, 0);
+      if (total > 0) {
+        setLedgerEntries((prev) => [
+          ...prev,
+          {
+            id: generateSecureId('ldg'),
+            familyId: vault.id,
+            year,
+            month,
+            group: 'D1',
+            category: checkedItems[0].budgetCategory || 'Supermercado',
+            amount: Number(total.toFixed(2)),
+            member: 'Família',
+            notes: `Compras concluídas (${checkedItems.length} itens)`,
+            createdBy: 'demo_u1',
+            authorizedUids: ['demo_u1'],
+            createdAtMs: Date.now(),
+          },
+        ]);
+      }
+      setShoppingItems((prev) => prev.filter((i) => !i.checked));
+      return checkedItems.length;
+    }
+    if (!user || !vault || !vaultKey) return 0;
 
     const fallbackSharedMember =
       remoteSettings?.members[remoteSettings.members.length - 1]?.name ??
@@ -1394,6 +1711,20 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const addCalendarEvent = async (dateKey: string, payload: CalendarEventPayload) => {
+    if (isGuestDemo && vault) {
+      setCalendarEvents((prev) => [
+        ...prev,
+        {
+          id: generateSecureId('evt'),
+          familyId: vault.id,
+          dateKey,
+          ...payload,
+          createdBy: 'demo_u1',
+          authorizedUids: ['demo_u1'],
+        },
+      ]);
+      return;
+    }
     if (!user || !vault || !vaultKey) return;
     const eventId = generateSecureId('evt');
     const env = await encryptJson(vaultKey, payload);
@@ -1419,7 +1750,37 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
+  const updateCalendarEvent = async (
+    eventId: string,
+    dateKey: string,
+    payload: CalendarEventPayload
+  ) => {
+    if (isGuestDemo) {
+      setCalendarEvents((prev) =>
+        prev.map((ev) => (ev.id === eventId ? { ...ev, dateKey, ...payload } : ev))
+      );
+      return;
+    }
+    if (!user || !vault || !vaultKey) return;
+    const env = await encryptJson(vaultKey, payload);
+    try {
+      await updateDoc(doc(db, 'families', vault.id, 'events', eventId), {
+        dateKey,
+        authorizedUids: vault.memberUids.slice(0, 5),
+        encryptedPayload: env.encryptedPayload,
+        iv: env.iv,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `families/${vault.id}/events/${eventId}`);
+    }
+  };
+
   const deleteCalendarEvent = async (eventId: string) => {
+    if (isGuestDemo) {
+      setCalendarEvents((prev) => prev.filter((ev) => ev.id !== eventId));
+      return;
+    }
     if (!vault) return;
     try {
       await deleteDoc(doc(db, 'families', vault.id, 'events', eventId));
@@ -1429,6 +1790,12 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const markNotificationRead = async (notifId: string) => {
+    if (isGuestDemo) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notifId ? { ...n, readByUids: ['demo_u1'] } : n))
+      );
+      return;
+    }
     if (!user || !vault) return;
     const notif = notifications.find((n) => n.id === notifId);
     if (!notif || notif.readByUids.includes(user.uid)) return;
@@ -1443,6 +1810,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const markAllNotificationsRead = async () => {
+    if (isGuestDemo) {
+      setNotifications((prev) => prev.map((n) => ({ ...n, readByUids: ['demo_u1'] })));
+      return;
+    }
     if (!user || !vault) return;
     const unread = notifications.filter((n) => !n.readByUids.includes(user.uid));
     if (unread.length === 0) return;
@@ -1547,6 +1918,259 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return imported;
   };
 
+  const seedSampleFamilyData = async (year: number, month: number) => {
+    if (!user || !vault || !vaultKey) return;
+    if (remoteSettings?.demoSeedIds) return;
+
+    const currentMembers = familySettings.members.map((m) => m.name).filter(Boolean);
+    const primary =
+      members.find((m) => m.uid === user.uid)?.displayLabel?.trim() ||
+      userIndex?.displayLabel?.trim() ||
+      currentMembers[0] ||
+      'Titular';
+    const secondary =
+      currentMembers.find((n) => n.toLowerCase() !== primary.toLowerCase() && n !== 'Família') ||
+      primary;
+    const shared =
+      currentMembers.find((n) => ['família', 'familia', 'casa'].includes(n.toLowerCase())) ||
+      'Família';
+
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const prevYear = month === 1 ? year - 1 : year;
+
+    const sampleLedger: Array<{
+      year: number;
+      month: number;
+      group: LedgerGroup;
+      payload: LedgerEntryPayload;
+    }> = [
+      { year, month, group: 'R', payload: { category: familySettings.categories.R[0] ?? 'Salário', amount: 1650, member: primary, notes: 'Exemplo · Vencimento mensal' } },
+      { year, month, group: 'R', payload: { category: familySettings.categories.R[1] ?? 'Salário Cônjuge', amount: 1420, member: secondary, notes: 'Exemplo · Vencimento mensal' } },
+      { year, month, group: 'D1', payload: { category: 'Prestação/Renda Imóvel', amount: 720, member: shared, notes: 'Exemplo · Habitação' } },
+      { year, month, group: 'D1', payload: { category: 'Supermercado', amount: 345, member: shared, notes: 'Exemplo · Compras do mês' } },
+      { year, month, group: 'D1', payload: { category: 'Eletricidade', amount: 78.5, member: shared, notes: 'Exemplo · Fatura mensal' } },
+      { year, month, group: 'D1', payload: { category: 'Combustível', amount: 110, member: primary, notes: 'Exemplo · Deslocações' } },
+      { year, month, group: 'D1', payload: { category: 'Internet', amount: 42.9, member: shared, notes: 'Exemplo · Fibra & TV' } },
+      { year, month, group: 'D2', payload: { category: 'Ginásio', amount: 45, member: primary, notes: 'Exemplo · Mensalidade' } },
+      { year, month, group: 'D2', payload: { category: 'Subscrições', amount: 17.99, member: shared, notes: 'Exemplo · Streaming' } },
+      { year, month, group: 'D2', payload: { category: 'Entrega de comida (Uber, Glovo, etc)', amount: 34, member: secondary, notes: 'Exemplo · Fim de semana' } },
+      { year, month, group: 'RESERVA', payload: { category: 'Montante Investido no mês', amount: 250, member: shared, notes: 'Exemplo · Poupança automática' } },
+      { year, month, group: 'RESERVA', payload: { category: 'Total de Investimentos no Fundo de Emergência (Curto Prazo)', amount: 180, member: shared, notes: 'Exemplo · Reforço fundo' } },
+      { year: prevYear, month: prevMonth, group: 'R', payload: { category: familySettings.categories.R[0] ?? 'Salário', amount: 1650, member: primary, notes: 'Exemplo · Mês anterior' } },
+      { year: prevYear, month: prevMonth, group: 'R', payload: { category: familySettings.categories.R[1] ?? 'Salário Cônjuge', amount: 1420, member: secondary, notes: 'Exemplo · Mês anterior' } },
+      { year: prevYear, month: prevMonth, group: 'D1', payload: { category: 'Prestação/Renda Imóvel', amount: 720, member: shared, notes: 'Exemplo · Mês anterior' } },
+      { year: prevYear, month: prevMonth, group: 'D1', payload: { category: 'Supermercado', amount: 380, member: shared, notes: 'Exemplo · Mês anterior' } },
+      { year: prevYear, month: prevMonth, group: 'D2', payload: { category: 'Ginásio', amount: 45, member: primary, notes: 'Exemplo · Mês anterior' } },
+    ];
+
+    const sampleRecurring: Array<{ group: LedgerGroup; payload: RecurringRulePayload }> = [
+      {
+        group: 'D1',
+        payload: {
+          category: 'Prestação/Renda Imóvel',
+          expectedAmount: 720,
+          monthlyCap: 750,
+          dayOfMonth: 2,
+          frequency: 'monthly',
+          activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          member: shared,
+          notes: 'Exemplo · Débito direto mensal',
+        },
+      },
+      {
+        group: 'D1',
+        payload: {
+          category: 'Internet',
+          expectedAmount: 42.9,
+          monthlyCap: 50,
+          dayOfMonth: 15,
+          frequency: 'monthly',
+          activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          member: shared,
+          notes: 'Exemplo · Telecomunicações',
+        },
+      },
+    ];
+
+    const sampleShopping: ShoppingItemPayload[] = [
+      { title: 'Leite meio-gordo (6x)', listName: 'Supermercado', budgetCategory: 'Supermercado', quantity: '1 pack', estimatedPrice: 5.4, assignee: 'Todos' },
+      { title: 'Azeite virgem extra', listName: 'Supermercado', budgetCategory: 'Supermercado', quantity: '1 L', estimatedPrice: 8.9, assignee: primary },
+      { title: 'Detergente roupa', listName: 'Casa', budgetCategory: 'Supermercado', quantity: '1 unid.', estimatedPrice: 11.5, assignee: secondary },
+    ];
+
+    const today = new Date();
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const eventDate1 = `${year}-${pad2(month)}-${pad2(Math.min(25, new Date(year, month, 0).getDate()))}`;
+    const nextM = month === 12 ? 1 : month + 1;
+    const nextY = month === 12 ? year + 1 : year;
+    const eventDate2 = `${nextY}-${pad2(nextM)}-10`;
+
+    const sampleEvents: Array<{ dateKey: string; payload: CalendarEventPayload }> = [
+      {
+        dateKey: eventDate1,
+        payload: {
+          title: 'Revisão mensal de despesas',
+          time: '20:30',
+          member: shared,
+          kind: 'financeiro',
+          notes: 'Exemplo · Lembrete mensal em família',
+          reminderMinutes: 60,
+          recurrenceMonths: 1,
+        },
+      },
+      {
+        dateKey: eventDate2,
+        payload: {
+          title: 'Seguro Automóvel (Renovação)',
+          time: '10:00',
+          member: primary,
+          kind: 'financeiro',
+          notes: 'Exemplo · Lembrete anual',
+          reminderMinutes: 60,
+          recurrenceMonths: 12,
+        },
+      },
+    ];
+
+    const batch = writeBatch(db);
+    const ledgerIds: string[] = [];
+    const recurringIds: string[] = [];
+    const shoppingIds: string[] = [];
+    const eventIds: string[] = [];
+
+    for (const item of sampleLedger) {
+      const id = generateSecureId('ldg');
+      ledgerIds.push(id);
+      const env = await encryptJson<LedgerEntryPayload>(vaultKey, item.payload);
+      batch.set(doc(db, 'families', vault.id, 'ledger', id), {
+        id,
+        familyId: vault.id,
+        year: item.year,
+        month: item.month,
+        group: item.group,
+        createdBy: user.uid,
+        authorizedUids: vault.memberUids.slice(0, 5),
+        encryptedPayload: env.encryptedPayload,
+        iv: env.iv,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const rec of sampleRecurring) {
+      const id = generateSecureId('rec');
+      recurringIds.push(id);
+      const env = await encryptJson<RecurringRulePayload>(vaultKey, rec.payload);
+      batch.set(doc(db, 'families', vault.id, 'recurring', id), {
+        id,
+        familyId: vault.id,
+        group: rec.group,
+        active: true,
+        createdBy: user.uid,
+        authorizedUids: vault.memberUids.slice(0, 5),
+        encryptedPayload: env.encryptedPayload,
+        iv: env.iv,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const shop of sampleShopping) {
+      const id = generateSecureId('shp');
+      shoppingIds.push(id);
+      const env = await encryptJson<ShoppingItemPayload>(vaultKey, shop);
+      batch.set(doc(db, 'families', vault.id, 'shopping', id), {
+        id,
+        familyId: vault.id,
+        checked: false,
+        createdBy: user.uid,
+        authorizedUids: vault.memberUids.slice(0, 5),
+        encryptedPayload: env.encryptedPayload,
+        iv: env.iv,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const evt of sampleEvents) {
+      const id = generateSecureId('evt');
+      eventIds.push(id);
+      const env = await encryptJson<CalendarEventPayload>(vaultKey, evt.payload);
+      batch.set(doc(db, 'families', vault.id, 'events', id), {
+        id,
+        familyId: vault.id,
+        dateKey: evt.dateKey,
+        createdBy: user.uid,
+        authorizedUids: vault.memberUids.slice(0, 5),
+        encryptedPayload: env.encryptedPayload,
+        iv: env.iv,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+      const goalId = `goal_demo_${today.getTime()}`;
+      const existingGoals = familySettings.savingsGoals ?? [];
+      await saveFamilySettings({
+        ...familySettings,
+        categoriesVerified: true,
+        savingsGoals: [
+          ...existingGoals,
+          {
+            id: goalId,
+            title: 'Férias em Família (Exemplo)',
+            targetAmount: 1500,
+            currentAmount: 550,
+            notes: 'Exemplo demonstrativo',
+          },
+        ],
+        demoSeedIds: {
+          ledger: ledgerIds,
+          recurring: recurringIds,
+          shopping: shoppingIds,
+          events: eventIds,
+          goalId,
+        },
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `families/${vault.id}/demo`);
+    }
+  };
+
+  const clearSampleFamilyData = async () => {
+    if (!vault || !vaultKey) return;
+    const demo = remoteSettings?.demoSeedIds ?? familySettings.demoSeedIds;
+    if (!demo) return;
+
+    const batch = writeBatch(db);
+    for (const id of demo.ledger ?? []) {
+      batch.delete(doc(db, 'families', vault.id, 'ledger', id));
+    }
+    for (const id of demo.recurring ?? []) {
+      batch.delete(doc(db, 'families', vault.id, 'recurring', id));
+    }
+    for (const id of demo.shopping ?? []) {
+      batch.delete(doc(db, 'families', vault.id, 'shopping', id));
+    }
+    for (const id of demo.events ?? []) {
+      batch.delete(doc(db, 'families', vault.id, 'events', id));
+    }
+
+    try {
+      await batch.commit();
+      const { demoSeedIds: _removed, ...restSettings } = familySettings;
+      void _removed;
+      await saveFamilySettings({
+        ...restSettings,
+        savingsGoals: (familySettings.savingsGoals ?? []).filter((g) => g.id !== demo.goalId),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `families/${vault.id}/demo`);
+    }
+  };
+
   const familySettings = useMemo<FamilySettingsPayload>(() => {
     const ownerLabel =
       members.find((m) => m.uid === user?.uid)?.displayLabel ||
@@ -1617,9 +2241,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [remoteSettings, members, user?.uid, userIndex?.displayLabel, user?.displayName]);
 
   const unreadNotificationsCount = useMemo(() => {
-    if (!user) return 0;
-    return notifications.filter((n) => !n.readByUids.includes(user.uid)).length;
-  }, [notifications, user]);
+    const uid = user?.uid ?? (isGuestDemo ? 'demo_u1' : '');
+    if (!uid) return 0;
+    return notifications.filter((n) => !n.readByUids.includes(uid)).length;
+  }, [notifications, user, isGuestDemo]);
 
   const value: FamilyVaultContextValue = {
     user,
@@ -1629,7 +2254,10 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     vault,
     members,
     vaultKey,
-    isUnlocked: !!vaultKey,
+    isUnlocked: !!vaultKey || isGuestDemo,
+    isGuestDemo,
+    enterGuestDemo,
+    exitGuestDemo,
     ledgerEntries,
     recurringRules,
     shoppingItems,
@@ -1664,6 +2292,7 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     deleteShoppingItem,
     checkoutShoppingToBudget,
     addCalendarEvent,
+    updateCalendarEvent,
     deleteCalendarEvent,
     markNotificationRead,
     markAllNotificationsRead,
@@ -1672,6 +2301,8 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
     clearAllMonthlyEntries,
     copyPreviousMonthEntries,
     importLedgerEntriesBatch,
+    seedSampleFamilyData,
+    clearSampleFamilyData,
   };
 
   return <FamilyVaultContext.Provider value={value}>{children}</FamilyVaultContext.Provider>;

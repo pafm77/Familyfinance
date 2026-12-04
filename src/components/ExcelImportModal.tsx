@@ -232,10 +232,10 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   };
 
   const groupLabel: Record<LedgerGroup, string> = {
-    R: 'Receita (R)',
-    D1: 'Essencial (D1)',
-    D2: 'Não Essencial (D2)',
-    RESERVA: 'Reserva',
+    R: 'Receitas',
+    D1: 'Essenciais',
+    D2: 'Extras & Lazer',
+    RESERVA: 'Poupança & Reserva',
   };
 
   return (
@@ -389,25 +389,25 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 {/* Summary Band */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320]">
                   <div className="p-3">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Receitas (R)</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Receitas</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums">
                       {formatEuro(parsedResult.totalsByGroup.R)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Essenciais (D1)</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Essenciais</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-[#283E63] dark:text-[#7FA6DE] tabular-nums">
                       {formatEuro(parsedResult.totalsByGroup.D1)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Não Essenciais (D2)</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Extras & Lazer</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                       {formatEuro(parsedResult.totalsByGroup.D2)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Reservas</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Poupança & Reserva</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-sky-700 dark:text-sky-400 tabular-nums">
                       {formatEuro(parsedResult.totalsByGroup.RESERVA)}
                     </p>

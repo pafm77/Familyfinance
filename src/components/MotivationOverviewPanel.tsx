@@ -46,7 +46,7 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 {runway.baselineEssentialMonthly > 0
                   ? `Base essencial: ${maskEuro(runway.baselineEssentialMonthly)}/mês`
-                  : 'Registe despesas essenciais (D1) para calcular meses de cobertura'}
+                  : 'Registe despesas essenciais para calcular meses de cobertura'}
               </p>
             </div>
             <span className="font-mono text-xs font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums shrink-0">
