@@ -72,6 +72,11 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     );
   }, [parsedResult]);
 
+  const memberOptions = useMemo(() => {
+    const names = familySettings.members.map((m) => m.name);
+    return names.length > 0 ? names : ['Família'];
+  }, [familySettings.members]);
+
   if (!open) return null;
 
   const resetState = () => {
@@ -212,11 +217,6 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     D2: 'Não Essencial (D2)',
     RESERVA: 'Reserva',
   };
-
-  const memberOptions = useMemo(() => {
-    const names = familySettings.members.map((m) => m.name);
-    return names.length > 0 ? names : ['Família'];
-  }, [familySettings.members]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0B1320]/60 backdrop-blur-xs p-0 sm:p-4">
