@@ -40,6 +40,7 @@ export interface FamilySettingsPayload {
   shoppingLists: string[];
   texts: FamilyTextsConfig;
   categoriesVerified?: boolean;
+  membersCustomized?: boolean;
   categoryBudgets?: Record<string, number>;
   initialBalances?: InitialBalancesConfig;
   savingsGoals?: SavingsGoal[];

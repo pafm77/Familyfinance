@@ -215,6 +215,7 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
         .filter((m) => m.name.length > 0);
       const nextPayload: FamilySettingsPayload = {
         ...draft,
+        membersCustomized: true,
         members:
           sanitizedMembers.length > 0
             ? sanitizedMembers
@@ -422,6 +423,42 @@ export const SecurityAndSharingView: React.FC<SecurityAndSharingViewProps> = ({
               Adicionar Membro
             </button>
           </div>
+
+          {(() => {
+            const missingAccountNames = members
+              .map((m) => m.displayLabel?.trim())
+              .filter((n): n is string => Boolean(n))
+              .filter((n) => !draft.members.some((dm) => dm.name.toLowerCase() === n.toLowerCase()));
+            if (missingAccountNames.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>Contas ligadas não incluídas:</span>
+                {missingAccountNames.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => {
+                      const used = new Set(draft.members.map((m) => m.colorKey));
+                      const colorKey =
+                        MEMBER_COLOR_KEYS.find((k) => !used.has(k)) ??
+                        MEMBER_COLOR_KEYS[draft.members.length % MEMBER_COLOR_KEYS.length];
+                      setDraft((prev) => ({
+                        ...prev,
+                        members: [
+                          { id: `mem_${Date.now()}_${name}`, name, colorKey },
+                          ...prev.members,
+                        ],
+                      }));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1A2840] px-2.5 py-1 text-xs font-medium text-[#158060] dark:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {name}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Categories & Shopping Lists */}

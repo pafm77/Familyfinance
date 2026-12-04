@@ -15,6 +15,9 @@ export const RecurringBudgetsView: React.FC<RecurringBudgetsViewProps> = ({
   selectedMonth,
 }) => {
   const {
+    user,
+    userIndex,
+    members,
     familySettings,
     recurringRules,
     ledgerEntries,
@@ -25,10 +28,18 @@ export const RecurringBudgetsView: React.FC<RecurringBudgetsViewProps> = ({
   } = useFamilyVault();
   const { maskEuro } = usePrivacy();
 
+  const ownerMemberName =
+    members.find((m) => m.uid === user?.uid)?.displayLabel?.trim() ||
+    userIndex?.displayLabel?.trim() ||
+    user?.displayName?.split(' ')[0]?.trim() ||
+    '';
+
   const defaultMemberName =
-    familySettings.members[familySettings.members.length - 1]?.name ??
+    familySettings.members.find(
+      (m) => ownerMemberName && m.name.toLowerCase() === ownerMemberName.toLowerCase()
+    )?.name ??
     familySettings.members[0]?.name ??
-    'Família';
+    (ownerMemberName || 'Família');
 
   const [showAdd, setShowAdd] = useState(false);
   const [group, setGroup] = useState<LedgerGroup>('D1');
@@ -52,12 +63,20 @@ export const RecurringBudgetsView: React.FC<RecurringBudgetsViewProps> = ({
   }, [familySettings.categories, group, category]);
 
   const modalMembers = useMemo(() => {
-    const names = familySettings.members.map((m) => m.name);
-    if (member && !names.includes(member)) {
-      names.push(member);
-    }
+    const names: string[] = [];
+    const pushUnique = (raw?: string) => {
+      const clean = raw?.trim();
+      if (!clean) return;
+      if (!names.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        names.push(clean);
+      }
+    };
+    for (const m of familySettings.members) pushUnique(m.name);
+    pushUnique(ownerMemberName);
+    for (const vm of members) pushUnique(vm.displayLabel);
+    pushUnique(member);
     return names.length > 0 ? names : ['Família'];
-  }, [familySettings.members, member]);
+  }, [familySettings.members, ownerMemberName, members, member]);
 
   const spentThisMonthByCategory = useMemo(() => {
     const map = new Map<string, number>();

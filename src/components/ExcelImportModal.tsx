@@ -33,6 +33,9 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   onImportSuccess,
 }) => {
   const {
+    user,
+    userIndex,
+    members,
     familySettings,
     saveFamilySettings,
     importLedgerEntriesBatch,
@@ -49,10 +52,17 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   const [importing, setImporting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
+  const ownerMemberName =
+    members.find((m) => m.uid === user?.uid)?.displayLabel?.trim() ||
+    userIndex?.displayLabel?.trim() ||
+    user?.displayName?.split(' ')[0]?.trim() ||
+    '';
+
   const defaultMemberName =
-    familySettings.members[familySettings.members.length - 1]?.name ??
-    familySettings.members[0]?.name ??
-    'Família';
+    familySettings.members.find(
+      (m) => m.name.trim().toLowerCase() === 'família' || m.name.trim().toLowerCase() === 'familia'
+    )?.name ??
+    (ownerMemberName || familySettings.members[0]?.name || 'Família');
   const [selectedMember, setSelectedMember] = useState<string>(defaultMemberName);
 
   const parsedResult: ParsedSheetResult | null = useMemo(() => {
@@ -73,9 +83,19 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   }, [parsedResult]);
 
   const memberOptions = useMemo(() => {
-    const names = familySettings.members.map((m) => m.name);
+    const names: string[] = [];
+    const pushUnique = (raw?: string) => {
+      const clean = raw?.trim();
+      if (!clean) return;
+      if (!names.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        names.push(clean);
+      }
+    };
+    for (const m of familySettings.members) pushUnique(m.name);
+    pushUnique(ownerMemberName);
+    for (const vm of members) pushUnique(vm.displayLabel);
     return names.length > 0 ? names : ['Família'];
-  }, [familySettings.members]);
+  }, [familySettings.members, ownerMemberName, members]);
 
   if (!open) return null;
 

@@ -23,6 +23,7 @@ import {
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { usePrivacy } from '@/src/context/PrivacyContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
+import { MEMBER_COLOR_KEYS } from '@/src/data/familyDefaults';
 import {
   computeAnnualOverview,
   computeFinancialHealthIndex,
@@ -58,10 +59,14 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   onSelectYear,
 }) => {
   const {
+    user,
+    userIndex,
+    members,
     vault,
     familySettings,
     ledgerEntries,
     recurringRules,
+    saveFamilySettings,
     addLedgerEntry,
     updateLedgerEntry,
     deleteLedgerEntry,
@@ -69,10 +74,18 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   } = useFamilyVault();
   const { maskEuro, maskCurrencyText } = usePrivacy();
 
+  const ownerMemberName =
+    members.find((m) => m.uid === user?.uid)?.displayLabel?.trim() ||
+    userIndex?.displayLabel?.trim() ||
+    user?.displayName?.split(' ')[0]?.trim() ||
+    '';
+
   const defaultMemberName =
-    familySettings.members[familySettings.members.length - 1]?.name ??
+    familySettings.members.find(
+      (m) => ownerMemberName && m.name.toLowerCase() === ownerMemberName.toLowerCase()
+    )?.name ??
     familySettings.members[0]?.name ??
-    'Família';
+    (ownerMemberName || 'Família');
 
   const [subTab, setSubTab] = useState<FinanceSubTab>('overview');
   const [groupFilter, setGroupFilter] = useState<'ALL' | LedgerGroup>('ALL');
@@ -87,6 +100,9 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   const [formAmount, setFormAmount] = useState('');
   const [formMember, setFormMember] = useState<FamilyMemberRole>(defaultMemberName);
   const [formNotes, setFormNotes] = useState('');
+  const [showInlineMemberAdd, setShowInlineMemberAdd] = useState(false);
+  const [inlineMemberName, setInlineMemberName] = useState('');
+  const [addingInlineMember, setAddingInlineMember] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copyingPrev, setCopyingPrev] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState('');
@@ -236,12 +252,56 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   }, [familySettings.categories, formGroup, formCategory]);
 
   const modalMembers = useMemo(() => {
-    const names = familySettings.members.map((m) => m.name);
-    if (formMember && !names.includes(formMember)) {
-      names.push(formMember);
-    }
+    const names: string[] = [];
+    const pushUnique = (raw?: string) => {
+      const clean = raw?.trim();
+      if (!clean) return;
+      if (!names.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        names.push(clean);
+      }
+    };
+
+    for (const m of familySettings.members) pushUnique(m.name);
+    pushUnique(ownerMemberName);
+    for (const vm of members) pushUnique(vm.displayLabel);
+    pushUnique(formMember);
+
     return names.length > 0 ? names : ['Família'];
-  }, [familySettings.members, formMember]);
+  }, [familySettings.members, ownerMemberName, members, formMember]);
+
+  const handleQuickAddMember = async () => {
+    const clean = inlineMemberName.trim().slice(0, 40);
+    if (!clean) return;
+    const existingMatch = familySettings.members.find(
+      (m) => m.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (existingMatch) {
+      setFormMember(existingMatch.name);
+      setInlineMemberName('');
+      setShowInlineMemberAdd(false);
+      return;
+    }
+
+    setAddingInlineMember(true);
+    try {
+      const usedColors = new Set(familySettings.members.map((m) => m.colorKey));
+      const colorKey =
+        MEMBER_COLOR_KEYS.find((k) => !usedColors.has(k)) ??
+        MEMBER_COLOR_KEYS[familySettings.members.length % MEMBER_COLOR_KEYS.length];
+      await saveFamilySettings({
+        ...familySettings,
+        members: [
+          ...familySettings.members,
+          { id: `mem_${Date.now()}`, name: clean, colorKey },
+        ],
+      });
+      setFormMember(clean);
+      setInlineMemberName('');
+      setShowInlineMemberAdd(false);
+    } finally {
+      setAddingInlineMember(false);
+    }
+  };
 
   const openNewModal = () => {
     setEditingEntry(null);
@@ -250,6 +310,8 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     setFormAmount('');
     setFormMember(defaultMemberName);
     setFormNotes('');
+    setShowInlineMemberAdd(false);
+    setInlineMemberName('');
     setShowModal(true);
   };
 
@@ -260,6 +322,8 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     setFormAmount(String(entry.amount));
     setFormMember(entry.member);
     setFormNotes(entry.notes ?? '');
+    setShowInlineMemberAdd(false);
+    setInlineMemberName('');
     setShowModal(true);
   };
 
@@ -994,9 +1058,18 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Membro
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Membro
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineMemberAdd((prev) => !prev)}
+                      className="text-[11px] font-medium text-[#158060] dark:text-[#7CE0BD] hover:underline"
+                    >
+                      {showInlineMemberAdd ? 'Fechar' : '+ Novo membro'}
+                    </button>
+                  </div>
                   <select
                     value={formMember}
                     onChange={(e) => setFormMember(e.target.value as FamilyMemberRole)}
@@ -1010,6 +1083,32 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
                   </select>
                 </div>
               </div>
+
+              {showInlineMemberAdd && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] p-3 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={inlineMemberName}
+                    onChange={(e) => setInlineMemberName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleQuickAddMember();
+                      }
+                    }}
+                    placeholder="Nome do membro (ex: Eu, Filho, Casa)"
+                    className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131E30] px-2.5 py-1.5 text-xs text-[#162640] dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAddMember()}
+                    disabled={addingInlineMember || !inlineMemberName.trim()}
+                    className="rounded-lg bg-[#283E63] dark:bg-[#7CE0BD] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#0B1320] disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {addingInlineMember ? 'A guardar...' : 'Adicionar'}
+                  </button>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">

@@ -43,10 +43,11 @@ import {
   PDF_2026_LEDGER_SEED,
   PDF_2026_RECURRING_SEED,
 } from '@/src/data/budget2026Seed';
-import { buildDefaultFamilySettings } from '@/src/data/familyDefaults';
+import { buildDefaultFamilySettings, MEMBER_COLOR_KEYS } from '@/src/data/familyDefaults';
 import type {
   CalendarEvent,
   CalendarEventPayload,
+  FamilyCustomMember,
   FamilyMember,
   FamilyNotification,
   FamilySettingsPayload,
@@ -1547,12 +1548,73 @@ export const FamilyVaultProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const familySettings = useMemo<FamilySettingsPayload>(() => {
-    if (remoteSettings) return remoteSettings;
-    return buildDefaultFamilySettings({
-      primaryMemberName: userIndex?.displayLabel || user?.displayName?.split(' ')[0] || 'Titular 1',
-      categoriesVerified: false,
+    const ownerLabel =
+      members.find((m) => m.uid === user?.uid)?.displayLabel ||
+      userIndex?.displayLabel ||
+      user?.displayName?.split(' ')[0]?.trim() ||
+      'Titular 1';
+
+    if (!remoteSettings) {
+      return buildDefaultFamilySettings({
+        primaryMemberName: ownerLabel,
+        categoriesVerified: false,
+      });
+    }
+
+    if (remoteSettings.membersCustomized) {
+      return remoteSettings;
+    }
+
+    const existing = remoteSettings.members ?? [];
+    const seen = new Set(existing.map((m) => m.name.trim().toLowerCase()));
+    const usedColors = new Set(existing.map((m) => m.colorKey));
+    const pickColor = (idx: number) =>
+      MEMBER_COLOR_KEYS.find((k) => !usedColors.has(k)) ??
+      MEMBER_COLOR_KEYS[idx % MEMBER_COLOR_KEYS.length];
+
+    const missingPrefix: FamilyCustomMember[] = [];
+    const connectedLabels = [
+      ownerLabel,
+      ...members.map((m) => m.displayLabel?.trim()).filter((n): n is string => Boolean(n)),
+    ];
+
+    connectedLabels.forEach((label, idx) => {
+      const clean = label.trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        const colorKey = pickColor(idx);
+        usedColors.add(colorKey);
+        missingPrefix.push({
+          id: `mem_acct_${idx + 1}`,
+          name: clean,
+          colorKey,
+        });
+      }
     });
-  }, [remoteSettings, userIndex?.displayLabel, user?.displayName]);
+
+    const hasSharedGroup = Array.from(seen).some((n) =>
+      ['família', 'familia', 'casa', 'todos', 'ambos', 'comum'].includes(n)
+    );
+    const missingSuffix: FamilyCustomMember[] = hasSharedGroup
+      ? []
+      : [
+          {
+            id: 'mem_familia',
+            name: 'Família',
+            colorKey: 'mint',
+          },
+        ];
+
+    if (missingPrefix.length === 0 && missingSuffix.length === 0) {
+      return remoteSettings;
+    }
+
+    return {
+      ...remoteSettings,
+      members: [...missingPrefix, ...existing, ...missingSuffix],
+    };
+  }, [remoteSettings, members, user?.uid, userIndex?.displayLabel, user?.displayName]);
 
   const unreadNotificationsCount = useMemo(() => {
     if (!user) return 0;

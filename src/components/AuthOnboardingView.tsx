@@ -525,15 +525,18 @@ export const AuthOnboardingView: React.FC = () => {
           .map((s) => s.trim())
           .filter(Boolean);
 
+        const combinedMembers =
+          parsedMembers.length > 0
+            ? [trimmedDisplay, ...parsedMembers]
+            : [trimmedDisplay, 'Parceiro(a)', 'Família'];
+
         const customSettings = buildDefaultFamilySettings({
-          customMemberNames: parsedMembers.length > 0 ? parsedMembers : undefined,
+          customMemberNames: combinedMembers,
           primaryMemberName: trimmedDisplay,
           categoriesVerified: false,
         });
 
-        if (parsedMembers.length > 0) {
-          customSettings.members = buildMembersFromNames(parsedMembers);
-        }
+        customSettings.members = buildMembersFromNames(combinedMembers);
 
         await createFamilyVault({
           familyName: familyName.trim() || 'O Nosso Lar',
@@ -658,13 +661,13 @@ export const AuthOnboardingView: React.FC = () => {
           {mode === 'create' && (
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Membros / Participantes (separados por vírgula, opcional)
+                Outros membros da família (opcional, separados por vírgula)
               </label>
               <input
                 type="text"
                 value={memberNamesInput}
                 onChange={(e) => setMemberNamesInput(e.target.value)}
-                placeholder="Ex: Ana, João, Sofia, Família"
+                placeholder="Ex: Maria, Sofia, Família"
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none"
               />
             </div>
