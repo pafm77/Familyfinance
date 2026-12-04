@@ -154,8 +154,10 @@ export const AuthOnboardingView: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex flex-col justify-between p-6 lg:p-12">
         <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
+          <div className="flex items-center">
+            <PWAInstallButton />
+          </div>
           <BrandLogo size="lg" />
-          <PWAInstallButton />
         </header>
 
         <main className="mx-auto my-10 grid w-full max-w-5xl grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center">
@@ -436,8 +438,7 @@ export const AuthOnboardingView: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex flex-col items-center justify-center p-6">
         <div className="w-full max-w-md rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#131E30] p-8 shadow-xs">
-          <div className="flex items-center justify-between">
-            <BrandLogo size="sm" />
+          <div className="flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={signOutUser}
@@ -445,6 +446,7 @@ export const AuthOnboardingView: React.FC = () => {
             >
               Sair
             </button>
+            <BrandLogo size="sm" />
           </div>
           <h1 className="mt-5 font-display text-2xl font-semibold text-[#162640] dark:text-white">
             Desbloquear Cofre
@@ -559,15 +561,15 @@ export const AuthOnboardingView: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] flex items-center justify-center p-6">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#131E30] p-8 shadow-xs">
-        <div className="flex items-center justify-between">
-          <BrandLogo size="sm" />
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={signOutUser}
-            className="text-xs text-slate-500 hover:text-[#283E63] dark:hover:text-white"
+            className="text-xs text-slate-500 hover:text-[#283E63] dark:hover:text-white truncate"
           >
-            Sair ({user.email})
+            Sair ({user.displayName || user.email})
           </button>
+          <BrandLogo size="sm" />
         </div>
 
         <h1 className="mt-5 font-display text-2xl font-semibold text-[#162640] dark:text-white">

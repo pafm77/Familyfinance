@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Check, Save, Target } from 'lucide-react';
+import { Check, Save, Target } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
-import { formatEuro } from '@/src/lib/analytics';
 import type { LedgerEntry, LedgerGroup } from '@/src/types/family';
 
 interface CategoryBudgetsPanelProps {
@@ -17,6 +17,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
   monthlyEntries,
 }) => {
   const { familySettings, saveFamilySettings } = useFamilyVault();
+  const { maskEuro } = usePrivacy();
   const [groupTab, setGroupTab] = useState<'D1' | 'D2' | 'CONFIGURED'>('D1');
   const [draftBudgets, setDraftBudgets] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -126,7 +127,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
               {totals.withinLimit} de {totals.totalWithLimit} limites cumpridos
             </p>
             <p className="font-mono text-sm font-semibold text-[#162640] dark:text-white tabular-nums">
-              {formatEuro(totals.actual)} / {formatEuro(totals.planned)}
+              {maskEuro(totals.actual)} / {maskEuro(totals.planned)}
             </p>
           </div>
         )}
@@ -220,7 +221,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
 
                     <div className="w-28 text-right">
                       <p className="font-mono text-xs font-semibold text-[#162640] dark:text-white tabular-nums">
-                        {formatEuro(spent)}
+                        {maskEuro(spent)}
                       </p>
                       {hasPlanned && (
                         <p
@@ -232,7 +233,7 @@ export const CategoryBudgetsPanel: React.FC<CategoryBudgetsPanelProps> = ({
                               : 'text-[#158060] dark:text-[#7CE0BD]'
                           }`}
                         >
-                          {diff >= 0 ? `Resta ${formatEuro(diff)}` : `+${formatEuro(Math.abs(diff))} acima`}
+                          {diff >= 0 ? `Resta ${maskEuro(diff)}` : `+${maskEuro(Math.abs(diff))} acima`}
                         </p>
                       )}
                     </div>

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CheckSquare, Plus, ShoppingBag, Square, Trash2 } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
-import { formatEuro } from '@/src/lib/analytics';
 import type { ShoppingListName } from '@/src/types/family';
 
 interface ShoppingListViewProps {
@@ -22,6 +22,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     deleteShoppingItem,
     checkoutShoppingToBudget,
   } = useFamilyVault();
+  const { maskEuro } = usePrivacy();
 
   const availableLists = useMemo(() => {
     const base = new Set<string>(familySettings.shoppingLists);
@@ -105,9 +106,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const handleCheckout = async () => {
     const count = await checkoutShoppingToBudget(selectedMonth, selectedYear);
-    if (count > 0) {
+      if (count > 0) {
       setCheckoutBanner(
-        `${count} item(ns) (${formatEuro(checkedTotal)}) registados em ${MONTH_NAMES_PT[selectedMonth - 1]} ${selectedYear}.`
+        `${count} item(ns) (${maskEuro(checkedTotal)}) registados em ${MONTH_NAMES_PT[selectedMonth - 1]} ${selectedYear}.`
       );
       setTimeout(() => setCheckoutBanner(''), 5000);
     }
@@ -124,8 +125,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
             {familySettings.texts.shoppingSubtitle ? `${familySettings.texts.shoppingSubtitle} · ` : ''}
-            Pendentes: <span className="font-medium text-amber-700 dark:text-amber-400">{formatEuro(pendingTotal)}</span> · No carrinho:{' '}
-            <span className="font-medium text-[#158060] dark:text-[#7CE0BD]">{formatEuro(checkedTotal)}</span>
+            Pendentes: <span className="font-medium text-amber-700 dark:text-amber-400">{maskEuro(pendingTotal)}</span> · No carrinho:{' '}
+            <span className="font-medium text-[#158060] dark:text-[#7CE0BD]">{maskEuro(checkedTotal)}</span>
           </p>
         </div>
 
@@ -136,7 +137,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             className="inline-flex items-center gap-2 rounded-lg bg-[#283E63] hover:bg-[#1E3252] dark:bg-[#7CE0BD] dark:hover:bg-[#91E5C8] px-4 py-2 text-xs font-semibold text-white dark:text-[#0B1320] whitespace-nowrap shrink-0 min-h-[44px]"
           >
             <ShoppingBag className="h-4 w-4" />
-            Lançar {checkedItems.length} no Orçamento ({formatEuro(checkedTotal)})
+            Lançar {checkedItems.length} no Orçamento ({maskEuro(checkedTotal)})
           </button>
         )}
       </div>
@@ -290,7 +291,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                 <div className="flex items-center gap-2 shrink-0">
                   {item.estimatedPrice > 0 && (
                     <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
-                      {formatEuro(item.estimatedPrice)}
+                      {maskEuro(item.estimatedPrice)}
                     </span>
                   )}
                   <button

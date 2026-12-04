@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Calendar,
+  Eye,
+  EyeOff,
   Lock,
   Moon,
   Repeat,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FamilyVaultProvider, useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { PrivacyProvider, usePrivacy } from '@/src/context/PrivacyContext';
 import { AuthOnboardingView } from '@/src/components/AuthOnboardingView';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { FinancesView } from '@/src/components/FinancesView';
@@ -44,6 +47,8 @@ const NAV_ITEMS: Array<{
 const WorkspaceShell: React.FC = () => {
   const {
     user,
+    userIndex,
+    members,
     vault,
     isUnlocked,
     familySettings,
@@ -52,6 +57,7 @@ const WorkspaceShell: React.FC = () => {
     dismissLiveToast,
     lockVault,
   } = useFamilyVault();
+  const { privacyMode, togglePrivacyMode } = usePrivacy();
 
   const [activeTab, setActiveTab] = useState<AppTab>('finances');
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
@@ -90,7 +96,12 @@ const WorkspaceShell: React.FC = () => {
   }
 
   const needsCategoryReview = familySettings.categoriesVerified !== true;
-  const currentNav = NAV_ITEMS.find((i) => i.id === activeTab)!;
+  const ownerDisplayName =
+    members.find((m) => m.uid === user.uid)?.displayLabel ||
+    userIndex?.displayLabel ||
+    user.displayName ||
+    familySettings.members[0]?.name ||
+    'Conta';
 
   return (
     <div className="min-h-screen bg-[#F4F7FA] dark:bg-[#0B1320] text-[#162640] dark:text-slate-100 flex flex-col lg:flex-row">
@@ -148,31 +159,36 @@ const WorkspaceShell: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-60 flex flex-col min-h-screen">
-        {/* Top Bar with Family Finance Logo in the Top-Right Corner */}
+        {/* Top Bar: Theme, Notifications & Owner Name on Left · BrandLogo on Right */}
         <header className="sticky top-0 z-30 h-13 lg:h-16 border-b border-slate-200/80 dark:border-slate-800/90 bg-[#F4F7FA]/85 dark:bg-[#0B1320]/85 backdrop-blur-md px-4 lg:px-10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="text-sm font-semibold text-[#283E63] dark:text-white truncate">
-              {needsCategoryReview ? 'Verificar Categorias' : currentNav.label}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="lg:hidden">
-              <PWAInstallButton />
-            </div>
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
               aria-label={darkMode ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
-              className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] p-2 text-slate-600 dark:text-slate-300 hover:text-[#283E63] dark:hover:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[40px] min-w-[40px]"
+              title={darkMode ? 'Modo claro' : 'Modo escuro'}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] p-2 text-slate-600 dark:text-slate-300 hover:text-[#283E63] dark:hover:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[40px] min-w-[40px] shrink-0"
             >
               {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-[#283E63]" />}
             </button>
             <button
               type="button"
+              onClick={togglePrivacyMode}
+              aria-label={privacyMode ? 'Mostrar valores financeiros' : 'Ocultar valores financeiros'}
+              title={privacyMode ? 'Mostrar valores' : 'Modo privacidade (ocultar valores)'}
+              className={`inline-flex items-center justify-center rounded-lg border p-2 transition-colors min-h-[40px] min-w-[40px] shrink-0 ${
+                privacyMode
+                  ? 'border-[#283E63]/40 dark:border-[#7CE0BD]/40 bg-[#283E63]/10 dark:bg-[#7CE0BD]/15 text-[#283E63] dark:text-[#7CE0BD]'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] text-slate-600 dark:text-slate-300 hover:text-[#283E63] dark:hover:text-[#7CE0BD] hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              {privacyMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               onClick={() => setNotifOpen(true)}
               aria-label="Abrir notificações em tempo real"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[40px]"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[40px] shrink-0"
             >
               <Bell className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7CE0BD]" />
               <span className="hidden sm:inline">Alertas</span>
@@ -182,10 +198,19 @@ const WorkspaceShell: React.FC = () => {
                 </span>
               )}
             </button>
+            <span className="pl-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+              Olá,{' '}
+              <strong className="font-semibold text-[#162640] dark:text-white">
+                {ownerDisplayName}
+              </strong>
+            </span>
+          </div>
 
-            <div className="pl-2 ml-1 border-l border-slate-200 dark:border-slate-800">
-              <BrandLogo size="sm" />
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="lg:hidden">
+              <PWAInstallButton />
             </div>
+            <BrandLogo size="sm" />
           </div>
         </header>
 
@@ -289,9 +314,11 @@ const WorkspaceShell: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary>
-      <FamilyVaultProvider>
-        <WorkspaceShell />
-      </FamilyVaultProvider>
+      <PrivacyProvider>
+        <FamilyVaultProvider>
+          <WorkspaceShell />
+        </FamilyVaultProvider>
+      </PrivacyProvider>
     </ErrorBoundary>
   );
 }

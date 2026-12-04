@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { computeGoalSimulation, formatEuro } from '@/src/lib/analytics';
 import { generateSecureId } from '@/src/lib/crypto';
 import type { SavingsGoal } from '@/src/types/family';
@@ -30,6 +31,7 @@ export const SavingsGoalsAndBalancesPanel: React.FC<SavingsGoalsAndBalancesPanel
   estimatedMonthlyPace,
 }) => {
   const { familySettings, saveFamilySettings, pushFamilyNotification } = useFamilyVault();
+  const { maskEuro, maskCurrencyText } = usePrivacy();
 
   const [emergencyInitial, setEmergencyInitial] = useState(
     String(familySettings.initialBalances?.emergencyFund ?? 0)
@@ -190,13 +192,13 @@ export const SavingsGoalsAndBalancesPanel: React.FC<SavingsGoalsAndBalancesPanel
             <div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Fundo Emergência Total</p>
               <p className="mt-1 font-mono text-sm font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums">
-                {formatEuro(totalEmergencyAccumulated)}
+                {maskEuro(totalEmergencyAccumulated)}
               </p>
             </div>
             <div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Médio / Longo Prazo</p>
               <p className="mt-1 font-mono text-sm font-semibold text-[#283E63] dark:text-[#7FA6DE] tabular-nums">
-                {formatEuro(totalLongTermAccumulated)}
+                {maskEuro(totalLongTermAccumulated)}
               </p>
             </div>
           </div>
@@ -330,7 +332,7 @@ export const SavingsGoalsAndBalancesPanel: React.FC<SavingsGoalsAndBalancesPanel
                   {celebrationBanner.title}
                 </p>
                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                  {celebrationBanner.detail}
+                  {maskCurrencyText(celebrationBanner.detail)}
                 </p>
               </div>
             </div>
@@ -456,7 +458,7 @@ export const SavingsGoalsAndBalancesPanel: React.FC<SavingsGoalsAndBalancesPanel
                         )}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {formatEuro(g.currentAmount)} de {formatEuro(g.targetAmount)}
+                        {maskEuro(g.currentAmount)} de {maskEuro(g.targetAmount)}
                         {g.targetDate ? ` · Alvo: ${g.targetDate}` : ''}
                       </p>
                     </div>
@@ -510,7 +512,7 @@ export const SavingsGoalsAndBalancesPanel: React.FC<SavingsGoalsAndBalancesPanel
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                     <span>
                       {sim.pct.toFixed(1)}% concluído ·{' '}
-                      {sim.remaining > 0 ? `Faltam ${formatEuro(sim.remaining)}` : 'Meta atingida'}
+                      {sim.remaining > 0 ? `Faltam ${maskEuro(sim.remaining)}` : 'Meta atingida'}
                     </span>
 
                     {sim.remaining > 0 && (

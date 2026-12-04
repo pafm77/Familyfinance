@@ -1,15 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   Edit3,
   FileSpreadsheet,
   FileText,
   Flag,
+  LayoutDashboard,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -17,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 import {
   computeAnnualOverview,
@@ -25,17 +30,19 @@ import {
   computeMonthlySummary,
   computeTranquilityRunway,
   estimateHouseholdMonthlyPace,
-  formatEuro,
   generateSmartInsights,
 } from '@/src/lib/analytics';
 import { exportAnnualCsv, exportMonthlyCsv, exportMonthlyPdf } from '@/src/lib/exporters';
 import type { FamilyMemberRole, LedgerEntry, LedgerGroup } from '@/src/types/family';
 import { CategoryBudgetsPanel } from './CategoryBudgetsPanel';
+import { CategoryTrendPanel } from './CategoryTrendPanel';
 import { SavingsGoalsAndBalancesPanel } from './SavingsGoalsAndBalancesPanel';
 import { MemberSettlementPanel } from './MemberSettlementPanel';
 import { MotivationOverviewPanel } from './MotivationOverviewPanel';
 import { MonthClosingModal } from './MonthClosingModal';
 import { ExcelImportModal } from './ExcelImportModal';
+
+type FinanceSubTab = 'overview' | 'limits' | 'goals';
 
 interface FinancesViewProps {
   selectedYear: number;
@@ -60,12 +67,14 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
     deleteLedgerEntry,
     copyPreviousMonthEntries,
   } = useFamilyVault();
+  const { maskEuro, maskCurrencyText } = usePrivacy();
 
   const defaultMemberName =
     familySettings.members[familySettings.members.length - 1]?.name ??
     familySettings.members[0]?.name ??
     'Família';
 
+  const [subTab, setSubTab] = useState<FinanceSubTab>('overview');
   const [groupFilter, setGroupFilter] = useState<'ALL' | LedgerGroup>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -83,6 +92,19 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   const [copyFeedback, setCopyFeedback] = useState('');
   const [showClosingModal, setShowClosingModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(ev.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [exportMenuOpen]);
 
   const targetMonths = vault?.emergencyFundTargetMonths ?? 6;
 
@@ -298,9 +320,9 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Toolbar: Year/Month Selector + Primary Actions */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div className="space-y-6">
+      {/* Toolbar: Year/Month Selector + Streamlined Actions */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Selecionar ano"
@@ -346,6 +368,7 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
             <Upload className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
             Importar Excel
           </button>
+
           <button
             type="button"
             onClick={handleCopyPreviousMonth}
@@ -353,8 +376,9 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 disabled:opacity-60 whitespace-nowrap shrink-0 min-h-[40px]"
           >
             <Copy className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-            {copyingPrev ? 'A copiar...' : 'Copiar Mês Anterior'}
+            {copyingPrev ? 'A copiar...' : 'Copiar Mês'}
           </button>
+
           <button
             type="button"
             onClick={() => setShowClosingModal(true)}
@@ -367,61 +391,84 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
             <Flag className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
             {isMonthClosed ? 'Mês Fechado' : 'Fechar Mês'}
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              exportMonthlyCsv(
-                vault?.name ?? 'Família',
-                ledgerEntries,
-                selectedYear,
-                selectedMonth,
-                familySettings.categories,
-                familySettings.categoryBudgets
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
-            CSV Mês
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              exportAnnualCsv(
-                vault?.name ?? 'Família',
-                ledgerEntries,
-                selectedYear,
-                familySettings.categories,
-                targetMonths,
-                familySettings.initialBalances
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
-          >
-            <Download className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7FA6DE]" />
-            Excel Anual
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              exportMonthlyPdf(
-                vault?.name ?? 'Família',
-                ledgerEntries,
-                insights,
-                selectedYear,
-                selectedMonth,
-                targetMonths,
-                familySettings.categories,
-                familySettings.texts.reportNote,
-                familySettings.initialBalances,
-                familySettings.categoryBudgets
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
-          >
-            <FileText className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-            PDF
-          </button>
+
+          {/* Consolidated Export Dropdown */}
+          <div className="relative" ref={exportMenuRef}>
+            <button
+              type="button"
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              aria-expanded={exportMenuOpen}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131E30] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0 min-h-[40px]"
+            >
+              <Download className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7FA6DE]" />
+              Exportar
+              <ChevronDown className="h-3.5 w-3.5 opacity-65" />
+            </button>
+
+            {exportMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-48 z-30 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131E30] shadow-lg py-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportMonthlyCsv(
+                      vault?.name ?? 'Família',
+                      ledgerEntries,
+                      selectedYear,
+                      selectedMonth,
+                      familySettings.categories,
+                      familySettings.categoryBudgets
+                    );
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
+                  CSV · {MONTH_NAMES_PT[selectedMonth - 1]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportAnnualCsv(
+                      vault?.name ?? 'Família',
+                      ledgerEntries,
+                      selectedYear,
+                      familySettings.categories,
+                      targetMonths,
+                      familySettings.initialBalances
+                    );
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#283E63] dark:text-[#7FA6DE]" />
+                  Excel Anual · {selectedYear}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportMonthlyPdf(
+                      vault?.name ?? 'Família',
+                      ledgerEntries,
+                      insights,
+                      selectedYear,
+                      selectedMonth,
+                      targetMonths,
+                      familySettings.categories,
+                      familySettings.texts.reportNote,
+                      familySettings.initialBalances,
+                      familySettings.categoryBudgets
+                    );
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                >
+                  <FileText className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                  Relatório PDF
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={openNewModal}
@@ -433,368 +480,421 @@ export const FinancesView: React.FC<FinancesViewProps> = ({
         </div>
       </div>
 
+      {/* Focused Sub-Navigation Tabs for Simpler Exploration */}
+      <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-1.5 w-fit max-w-full">
+        {(
+          [
+            { id: 'overview', label: 'Resumo & Registos', icon: LayoutDashboard },
+            { id: 'limits', label: 'Limites & Evolução', icon: BarChart3 },
+            { id: 'goals', label: 'Objetivos & Saúde', icon: Sparkles },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = subTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id)}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-[#283E63] text-white dark:bg-[#7CE0BD] dark:text-[#0B1320] font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-[#162640] dark:hover:text-white'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {copyFeedback && (
         <div className="rounded-xl border border-[#85D9BB]/60 dark:border-[#7CE0BD]/30 bg-[#85D9BB]/15 dark:bg-[#7CE0BD]/10 px-4 py-3 text-xs font-medium text-[#158060] dark:text-[#7CE0BD]">
           {copyFeedback}
         </div>
       )}
 
-      {/* Minimalist 4-Column Hairline-Divided KPI Band */}
-      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80">
-        <div className="p-6">
-          <p className="text-xs font-semibold text-[#158060] dark:text-[#7CE0BD]">
-            Receitas · {MONTH_NAMES_PT[selectedMonth - 1]}
-          </p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
-            {formatEuro(monthly.receitas)}
-          </p>
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
-            Anual {selectedYear}: {formatEuro(annual.totalReceitas)}
-          </p>
-        </div>
-
-        <div className="p-6">
-          <p className="text-xs font-semibold text-[#283E63] dark:text-[#7FA6DE]">
-            Despesas Essenciais (D1)
-          </p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
-            {formatEuro(monthly.essenciais)}
-          </p>
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
-            Média mensal: {formatEuro(annual.mediaMensalEssencial)}
-          </p>
-        </div>
-
-        <div className="p-6">
-          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-            Não Essenciais (D2)
-          </p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
-            {formatEuro(monthly.naoEssenciais)}
-          </p>
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
-            Anual {selectedYear}: {formatEuro(annual.totalNaoEssenciais)}
-          </p>
-        </div>
-
-        <div className="p-6">
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Saldo Mensal
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            {monthly.saldo >= 0 ? (
-              <TrendingUp className="h-4 w-4 text-[#158060] dark:text-[#7CE0BD] shrink-0" />
-            ) : (
-              <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            )}
-            <p
-              className={`font-mono text-2xl font-semibold tabular-nums ${
-                monthly.saldo >= 0
-                  ? 'text-[#158060] dark:text-[#7CE0BD]'
-                  : 'text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              {formatEuro(monthly.saldo)}
-            </p>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
-            {monthly.saldo >= 0 ? 'Excedente' : 'Défice'} · {monthly.taxaPoupancaPct.toFixed(1)}%
-          </p>
-        </div>
-      </div>
-
-      {/* Termómetro de Tranquilidade & Índice de Saúde Financeira */}
-      <MotivationOverviewPanel
-        monthLabel={`${MONTH_NAMES_PT[selectedMonth - 1]} ${selectedYear}`}
-        runway={runway}
-        health={healthIndex}
-      />
-
-      {/* 2-Column Split: Cashflow Chart + Smart Insights */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-6 flex flex-col justify-between space-y-6">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
-                  Fluxo Anual {selectedYear}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {familySettings.texts.financesSubtitle || 'Receitas vs. despesas por mês'}
-                </p>
-              </div>
-              <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#3DBA90] dark:bg-[#7CE0BD]" />
-                  Receitas
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#283E63] dark:bg-[#6488B8]" />
-                  Despesas
-                </span>
-              </div>
+      {subTab === 'overview' && (
+        <div className="space-y-6">
+          {/* Minimalist 4-Column Hairline-Divided KPI Band */}
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80">
+            <div className="p-6">
+              <p className="text-xs font-semibold text-[#158060] dark:text-[#7CE0BD]">
+                Receitas · {MONTH_NAMES_PT[selectedMonth - 1]}
+              </p>
+              <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
+                {maskEuro(monthly.receitas)}
+              </p>
+              <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                Anual {selectedYear}: {maskEuro(annual.totalReceitas)}
+              </p>
             </div>
 
-            <div className="mt-6 grid grid-cols-12 gap-2 items-end h-44 pt-4 border-b border-slate-100 dark:border-slate-800/80">
-              {annual.months.map((m) => {
-                const incHeight = Math.max(3, Math.round((m.receitas / maxChartVal) * 140));
-                const expHeight = Math.max(3, Math.round((m.totalDespesas / maxChartVal) * 140));
-                const isSelected = m.month === selectedMonth;
-                return (
+            <div className="p-6">
+              <p className="text-xs font-semibold text-[#283E63] dark:text-[#7FA6DE]">
+                Despesas Essenciais (D1)
+              </p>
+              <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
+                {maskEuro(monthly.essenciais)}
+              </p>
+              <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                Média mensal: {maskEuro(annual.mediaMensalEssencial)}
+              </p>
+            </div>
+
+            <div className="p-6">
+              <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                Não Essenciais (D2)
+              </p>
+              <p className="mt-2 font-mono text-2xl font-semibold text-[#162640] dark:text-white tabular-nums">
+                {maskEuro(monthly.naoEssenciais)}
+              </p>
+              <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                Anual {selectedYear}: {maskEuro(annual.totalNaoEssenciais)}
+              </p>
+            </div>
+
+            <div className="p-6">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Saldo Mensal
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                {monthly.saldo >= 0 ? (
+                  <TrendingUp className="h-4 w-4 text-[#158060] dark:text-[#7CE0BD] shrink-0" />
+                ) : (
+                  <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                )}
+                <p
+                  className={`font-mono text-2xl font-semibold tabular-nums ${
+                    monthly.saldo >= 0
+                      ? 'text-[#158060] dark:text-[#7CE0BD]'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {maskEuro(monthly.saldo)}
+                </p>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                {monthly.saldo >= 0 ? 'Excedente' : 'Défice'} · {monthly.taxaPoupancaPct.toFixed(1)}%
+              </p>
+            </div>
+          </div>
+
+          {/* Minimalist Ledger Table — Primary Daily Workspace */}
+          <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30]">
+            <div className="flex flex-col gap-3 p-5 border-b border-slate-100 dark:border-slate-800/80 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F4F7FA] dark:bg-[#0B1320] p-1">
+                {(
+                  [
+                    { id: 'ALL', label: 'Todos' },
+                    { id: 'R', label: 'Receitas' },
+                    { id: 'D1', label: 'Essenciais' },
+                    { id: 'D2', label: 'Não Essenciais' },
+                    { id: 'RESERVA', label: 'Reservas' },
+                  ] as const
+                ).map((tab) => (
                   <button
-                    key={m.month}
+                    key={tab.id}
                     type="button"
-                    onClick={() => onSelectMonth(m.month)}
-                    title={`${MONTH_NAMES_PT[m.month - 1]}: Receita ${formatEuro(m.receitas)} / Despesa ${formatEuro(m.totalDespesas)}`}
-                    className={`flex flex-col items-center justify-end h-full pb-2 rounded-lg transition-colors ${
-                      isSelected
-                        ? 'bg-[#85D9BB]/20 dark:bg-[#7CE0BD]/12'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                    onClick={() => setGroupFilter(tab.id)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      groupFilter === tab.id
+                        ? 'bg-white dark:bg-[#1A2840] text-[#283E63] dark:text-[#7CE0BD] shadow-xs font-semibold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-[#162640] dark:hover:text-white'
                     }`}
                   >
-                    <div className="flex items-end gap-1 h-[140px]">
-                      <div
-                        style={{ height: `${incHeight}px` }}
-                        className="w-1.5 sm:w-2 rounded-t-xs bg-[#3DBA90] dark:bg-[#7CE0BD] transition-all"
-                      />
-                      <div
-                        style={{ height: `${expHeight}px` }}
-                        className="w-1.5 sm:w-2 rounded-t-xs bg-[#283E63] dark:bg-[#6488B8] transition-all"
-                      />
-                    </div>
-                    <span
-                      className={`mt-1.5 text-[10px] ${
-                        isSelected
-                          ? 'text-[#283E63] dark:text-[#7CE0BD] font-semibold'
-                          : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    >
-                      {MONTH_NAMES_PT[m.month - 1].slice(0, 3)}
-                    </span>
+                    {tab.label}
                   </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Emergency Fund Progress */}
-          <div className="pt-2 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-xs font-semibold text-[#162640] dark:text-slate-100">
-                  Fundo de Emergência ({targetMonths} meses)
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {formatEuro(annual.fundoEmergenciaAtual)} de {formatEuro(emergencyTarget)}
-                </p>
+                ))}
               </div>
-              <span className="font-mono text-xs font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums">
-                {emergencyPct.toFixed(1)}%
-              </span>
+
+              <div className="relative w-full lg:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Filtrar rubrica ou membro..."
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] pl-9 pr-3 py-2 text-xs text-[#162640] dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none min-h-[40px]"
+                />
+              </div>
             </div>
-            <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-              <div
-                style={{ width: `${emergencyPct}%` }}
-                className="h-full bg-gradient-to-r from-[#283E63] to-[#56CCA4] transition-all"
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
-              <span>Longo Prazo: {formatEuro(annual.investimentoLongoPrazoAtual)}</span>
-              <span>Em falta: {formatEuro(emergencyGap)}</span>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800/80 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                    <th className="py-3 px-5">Rubrica</th>
+                    <th className="py-3 px-4">Classificação · Membro</th>
+                    <th className="py-3 px-4 hidden md:table-cell">Notas</th>
+                    <th className="py-3 px-4 text-right">Montante</th>
+                    <th className="py-3 px-5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
+                  {filteredEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 px-5 text-center space-y-3">
+                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                          Nenhum lançamento encontrado para {MONTH_NAMES_PT[selectedMonth - 1]} {selectedYear}.
+                        </p>
+                        {monthly.entries.length === 0 && (
+                          <button
+                            type="button"
+                            onClick={openNewModal}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#283E63] dark:bg-[#7CE0BD] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0B1320]"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Adicionar Primeiro Registo
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEntries.map((entry) => (
+                      <tr
+                        key={entry.id}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors"
+                      >
+                        <td className="py-3.5 px-5 font-medium text-[#162640] dark:text-slate-100">
+                          {entry.category}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs whitespace-nowrap">
+                          <span className={`font-medium ${groupColorMap[entry.group]}`}>
+                            {groupLabelMap[entry.group]}
+                          </span>
+                          <span className="text-slate-400 dark:text-slate-500"> · {entry.member}</span>
+                        </td>
+                        <td className="py-3.5 px-4 text-xs text-slate-400 dark:text-slate-500 hidden md:table-cell max-w-xs truncate">
+                          {entry.notes || '—'}
+                        </td>
+                        <td
+                          className={`py-3.5 px-4 text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap ${
+                            entry.group === 'R'
+                              ? 'text-[#158060] dark:text-[#7CE0BD]'
+                              : 'text-[#162640] dark:text-slate-100'
+                          }`}
+                        >
+                          {entry.group === 'R' ? '+' : ''}
+                          {maskEuro(entry.amount)}
+                        </td>
+                        <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(entry)}
+                              aria-label={`Editar ${entry.category}`}
+                              className="p-2 text-slate-400 hover:text-[#283E63] dark:hover:text-[#7CE0BD] min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteLedgerEntry(entry.id)}
+                              aria-label={`Eliminar ${entry.category}`}
+                              className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
-        </div>
 
-        {/* Right: Smart Spending Alerts */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-6 flex flex-col">
-          <div>
-            <h2 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
-              Alertas Inteligentes
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Otimização para {MONTH_NAMES_PT[selectedMonth - 1]}
-            </p>
-          </div>
-
-          <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800/80 flex-1 overflow-y-auto">
-            {insights.length === 0 ? (
-              <p className="py-6 text-sm text-slate-500 dark:text-slate-400">
-                Sem alertas para o período selecionado.
-              </p>
-            ) : (
-              insights.map((ins) => (
-                <div key={ins.id} className="py-3.5 first:pt-1 last:pb-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
-                      {ins.severity === 'critical' ? (
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                      ) : ins.severity === 'warning' ? (
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                      ) : (
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      )}
-                      <div>
-                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {ins.title}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          {ins.detail}
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`font-mono text-[11px] font-medium whitespace-nowrap shrink-0 tabular-nums ${
-                        ins.severity === 'critical'
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : ins.severity === 'warning'
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-emerald-600 dark:text-emerald-400'
-                      }`}
-                    >
-                      {ins.impactLabel}
+          {/* 2-Column Split: Cashflow Chart + Smart Insights */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-7 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-6 flex flex-col justify-between space-y-6">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
+                      Fluxo Anual {selectedYear}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {familySettings.texts.financesSubtitle || 'Receitas vs. despesas por mês'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#3DBA90] dark:bg-[#7CE0BD]" />
+                      Receitas
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#283E63] dark:bg-[#6488B8]" />
+                      Despesas
                     </span>
                   </div>
                 </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
 
-      {/* Minimalist Ledger Table */}
-      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30]">
-        <div className="flex flex-col gap-3 p-5 border-b border-slate-100 dark:border-slate-800/80 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F4F7FA] dark:bg-[#0B1320] p-1">
-            {(
-              [
-                { id: 'ALL', label: 'Todos' },
-                { id: 'R', label: 'Receitas' },
-                { id: 'D1', label: 'Essenciais' },
-                { id: 'D2', label: 'Não Essenciais' },
-                { id: 'RESERVA', label: 'Reservas' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setGroupFilter(tab.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  groupFilter === tab.id
-                    ? 'bg-white dark:bg-[#1A2840] text-[#283E63] dark:text-[#7CE0BD] shadow-xs font-semibold'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-[#162640] dark:hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filtrar rubrica ou membro..."
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-[#F4F7FA] dark:bg-[#0B1320] pl-9 pr-3 py-2 text-xs text-[#162640] dark:text-white focus:border-[#283E63] dark:focus:border-[#7CE0BD] focus:outline-none min-h-[40px]"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800/80 text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                <th className="py-3 px-5">Rubrica</th>
-                <th className="py-3 px-4">Classificação · Membro</th>
-                <th className="py-3 px-4 hidden md:table-cell">Notas</th>
-                <th className="py-3 px-4 text-right">Montante</th>
-                <th className="py-3 px-5 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-              {filteredEntries.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 px-5 text-center text-sm text-slate-500 dark:text-slate-400">
-                    Nenhum lançamento encontrado para {MONTH_NAMES_PT[selectedMonth - 1]} {selectedYear}.
-                  </td>
-                </tr>
-              ) : (
-                filteredEntries.map((entry) => (
-                  <tr
-                    key={entry.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors"
-                  >
-                    <td className="py-3.5 px-5 font-medium text-[#162640] dark:text-slate-100">
-                      {entry.category}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs whitespace-nowrap">
-                      <span className={`font-medium ${groupColorMap[entry.group]}`}>
-                        {groupLabelMap[entry.group]}
-                      </span>
-                      <span className="text-slate-400 dark:text-slate-500"> · {entry.member}</span>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-400 dark:text-slate-500 hidden md:table-cell max-w-xs truncate">
-                      {entry.notes || '—'}
-                    </td>
-                    <td
-                      className={`py-3.5 px-4 text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap ${
-                        entry.group === 'R'
-                          ? 'text-[#158060] dark:text-[#7CE0BD]'
-                          : 'text-[#162640] dark:text-slate-100'
-                      }`}
-                    >
-                      {entry.group === 'R' ? '+' : ''}
-                      {formatEuro(entry.amount)}
-                    </td>
-                    <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(entry)}
-                          aria-label={`Editar ${entry.category}`}
-                          className="p-2 text-slate-400 hover:text-[#283E63] dark:hover:text-[#7CE0BD] min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
+                <div className="mt-6 grid grid-cols-12 gap-2 items-end h-44 pt-4 border-b border-slate-100 dark:border-slate-800/80">
+                  {annual.months.map((m) => {
+                    const incHeight = Math.max(3, Math.round((m.receitas / maxChartVal) * 140));
+                    const expHeight = Math.max(3, Math.round((m.totalDespesas / maxChartVal) * 140));
+                    const isSelected = m.month === selectedMonth;
+                    return (
+                      <button
+                        key={m.month}
+                        type="button"
+                        onClick={() => onSelectMonth(m.month)}
+                        title={`${MONTH_NAMES_PT[m.month - 1]}: Receita ${maskEuro(m.receitas)} / Despesa ${maskEuro(m.totalDespesas)}`}
+                        className={`flex flex-col items-center justify-end h-full pb-2 rounded-lg transition-colors ${
+                          isSelected
+                            ? 'bg-[#85D9BB]/20 dark:bg-[#7CE0BD]/12'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <div className="flex items-end gap-1 h-[140px]">
+                          <div
+                            style={{ height: `${incHeight}px` }}
+                            className="w-1.5 sm:w-2 rounded-t-xs bg-[#3DBA90] dark:bg-[#7CE0BD] transition-all"
+                          />
+                          <div
+                            style={{ height: `${expHeight}px` }}
+                            className="w-1.5 sm:w-2 rounded-t-xs bg-[#283E63] dark:bg-[#6488B8] transition-all"
+                          />
+                        </div>
+                        <span
+                          className={`mt-1.5 text-[10px] ${
+                            isSelected
+                              ? 'text-[#283E63] dark:text-[#7CE0BD] font-semibold'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteLedgerEntry(entry.id)}
-                          aria-label={`Eliminar ${entry.category}`}
-                          className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
+                          {MONTH_NAMES_PT[m.month - 1].slice(0, 3)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Emergency Fund Progress */}
+              <div className="pt-2 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-[#162640] dark:text-slate-100">
+                      Fundo de Emergência ({targetMonths} meses)
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {maskEuro(annual.fundoEmergenciaAtual)} de {maskEuro(emergencyTarget)}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums">
+                    {emergencyPct.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    style={{ width: `${emergencyPct}%` }}
+                    className="h-full bg-gradient-to-r from-[#283E63] to-[#56CCA4] transition-all"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                  <span>Longo Prazo: {maskEuro(annual.investimentoLongoPrazoAtual)}</span>
+                  <span>Em falta: {maskEuro(emergencyGap)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Smart Spending Alerts */}
+            <div className="lg:col-span-5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-6 flex flex-col">
+              <div>
+                <h2 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
+                  Alertas Inteligentes
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Otimização para {MONTH_NAMES_PT[selectedMonth - 1]}
+                </p>
+              </div>
+
+              <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800/80 flex-1 overflow-y-auto">
+                {insights.length === 0 ? (
+                  <p className="py-6 text-sm text-slate-500 dark:text-slate-400">
+                    Sem alertas para o período selecionado.
+                  </p>
+                ) : (
+                  insights.map((ins) => (
+                    <div key={ins.id} className="py-3.5 first:pt-1 last:pb-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5">
+                          {ins.severity === 'critical' ? (
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                          ) : ins.severity === 'warning' ? (
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          ) : (
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
+                          <div>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {maskCurrencyText(ins.title)}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                              {maskCurrencyText(ins.detail)}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono text-[11px] font-medium whitespace-nowrap shrink-0 tabular-nums ${
+                            ins.severity === 'critical'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : ins.severity === 'warning'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          {maskCurrencyText(ins.impactLabel)}
+                        </span>
                       </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Orçamento Planeado vs Realizado por Categoria */}
-      <CategoryBudgetsPanel
-        selectedYear={selectedYear}
-        selectedMonth={selectedMonth}
-        monthlyEntries={monthly.entries}
-      />
+      {subTab === 'limits' && (
+        <div className="space-y-6">
+          <CategoryBudgetsPanel
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            monthlyEntries={monthly.entries}
+          />
+          <CategoryTrendPanel
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            allEntries={ledgerEntries}
+            onSelectMonth={onSelectMonth}
+          />
+        </div>
+      )}
 
-      {/* Saldos Iniciais & Objetivos de Poupança */}
-      <SavingsGoalsAndBalancesPanel
-        totalEmergencyAccumulated={annual.fundoEmergenciaAtual}
-        totalLongTermAccumulated={annual.investimentoLongoPrazoAtual}
-        estimatedMonthlyPace={estimatedMonthlyPace}
-      />
-
-      {/* Resumo por Membro & Acerto de Contas */}
-      <MemberSettlementPanel
-        selectedYear={selectedYear}
-        selectedMonth={selectedMonth}
-        allEntries={ledgerEntries}
-      />
+      {subTab === 'goals' && (
+        <div className="space-y-6">
+          <MotivationOverviewPanel
+            monthLabel={`${MONTH_NAMES_PT[selectedMonth - 1]} ${selectedYear}`}
+            runway={runway}
+            health={healthIndex}
+          />
+          <SavingsGoalsAndBalancesPanel
+            totalEmergencyAccumulated={annual.fundoEmergenciaAtual}
+            totalLongTermAccumulated={annual.investimentoLongoPrazoAtual}
+            estimatedMonthlyPace={estimatedMonthlyPace}
+          />
+          <MemberSettlementPanel
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            allEntries={ledgerEntries}
+          />
+        </div>
+      )}
 
       <MonthClosingModal
         open={showClosingModal}

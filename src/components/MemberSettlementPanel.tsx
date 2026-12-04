@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Scale, Users } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 import { getMemberStyle } from '@/src/data/familyDefaults';
-import { computeMemberBreakdowns, formatEuro } from '@/src/lib/analytics';
+import { computeMemberBreakdowns } from '@/src/lib/analytics';
 import type { LedgerEntry } from '@/src/types/family';
 
 interface MemberSettlementPanelProps {
@@ -20,6 +21,7 @@ export const MemberSettlementPanel: React.FC<MemberSettlementPanelProps> = ({
   allEntries,
 }) => {
   const { familySettings } = useFamilyVault();
+  const { maskEuro } = usePrivacy();
   const [scope, setScope] = useState<'month' | 'year'>('month');
   const [splitMode, setSplitMode] = useState<'equal' | 'proportional'>('equal');
 
@@ -227,13 +229,13 @@ export const MemberSettlementPanel: React.FC<MemberSettlementPanelProps> = ({
                     </span>
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-[#158060] dark:text-[#7CE0BD] tabular-nums">
-                    {formatEuro(b.receitas)}
+                    {maskEuro(b.receitas)}
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-[#162640] dark:text-slate-100 tabular-nums">
-                    {formatEuro(b.despesas)}
+                    {maskEuro(b.despesas)}
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-sky-700 dark:text-sky-400 tabular-nums">
-                    {formatEuro(b.reservas)}
+                    {maskEuro(b.reservas)}
                   </td>
                   <td className="py-3 px-3 text-right font-mono tabular-nums">
                     {diff === null ? (
@@ -242,11 +244,11 @@ export const MemberSettlementPanel: React.FC<MemberSettlementPanelProps> = ({
                       <span className="text-slate-400 dark:text-slate-400">Equilibrado</span>
                     ) : diff > 0 ? (
                       <span className="text-[#158060] dark:text-[#7CE0BD] font-semibold">
-                        +{formatEuro(diff)} a receber
+                        +{maskEuro(diff)} a receber
                       </span>
                     ) : (
                       <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                        {formatEuro(diff)} a acertar
+                        {maskEuro(diff)} a acertar
                       </span>
                     )}
                   </td>
@@ -277,7 +279,7 @@ export const MemberSettlementPanel: React.FC<MemberSettlementPanelProps> = ({
                 <ArrowRight className="h-3.5 w-3.5 text-[#158060] dark:text-[#7CE0BD]" />
                 <span className="font-semibold text-[#162640] dark:text-white">{t.to}</span>
                 <span className="font-mono font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums">
-                  {formatEuro(t.amount)}
+                  {maskEuro(t.amount)}
                 </span>
               </div>
             ))}

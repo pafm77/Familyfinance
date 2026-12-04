@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarClock, Check, Plus, Power, Repeat, Trash2, X } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
-import { formatEuro } from '@/src/lib/analytics';
 import type { FamilyMemberRole, LedgerGroup, RecurrenceFrequency } from '@/src/types/family';
 
 interface RecurringBudgetsViewProps {
@@ -23,6 +23,7 @@ export const RecurringBudgetsView: React.FC<RecurringBudgetsViewProps> = ({
     deleteRecurringRule,
     applyRecurringToMonth,
   } = useFamilyVault();
+  const { maskEuro } = usePrivacy();
 
   const defaultMemberName =
     familySettings.members[familySettings.members.length - 1]?.name ??
@@ -228,13 +229,13 @@ export const RecurringBudgetsView: React.FC<RecurringBudgetsViewProps> = ({
                           : 'text-[#162640] dark:text-white'
                       }`}
                     >
-                      {formatEuro(spent)}
+                      {maskEuro(spent)}
                     </strong>
                   </span>
                   <span className="font-mono text-slate-400 dark:text-slate-500">
                     {rule.monthlyCap
-                      ? `Teto: ${formatEuro(rule.monthlyCap)}`
-                      : `Previsto: ${formatEuro(rule.expectedAmount)}`}
+                      ? `Teto: ${maskEuro(rule.monthlyCap)}`
+                      : `Previsto: ${maskEuro(rule.expectedAmount)}`}
                   </span>
                 </div>
 

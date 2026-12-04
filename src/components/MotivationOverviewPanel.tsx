@@ -1,10 +1,7 @@
 import React from 'react';
 import { Activity, ShieldCheck } from 'lucide-react';
-import {
-  formatEuro,
-  type FinancialHealthIndex,
-  type TranquilityRunway,
-} from '@/src/lib/analytics';
+import { usePrivacy } from '@/src/context/PrivacyContext';
+import type { FinancialHealthIndex, TranquilityRunway } from '@/src/lib/analytics';
 
 interface MotivationOverviewPanelProps {
   monthLabel: string;
@@ -17,6 +14,7 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
   runway,
   health,
 }) => {
+  const { maskEuro, maskCurrencyText } = usePrivacy();
   const segmentCount = Math.min(12, Math.max(1, runway.targetMonths));
   const filledPerSegment = runway.monthsCovered / (runway.targetMonths / segmentCount);
 
@@ -47,7 +45,7 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 {runway.baselineEssentialMonthly > 0
-                  ? `Base essencial: ${formatEuro(runway.baselineEssentialMonthly)}/mês`
+                  ? `Base essencial: ${maskEuro(runway.baselineEssentialMonthly)}/mês`
                   : 'Registe despesas essenciais (D1) para calcular meses de cobertura'}
               </p>
             </div>
@@ -90,7 +88,7 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
           <span>
             Reserva atual:{' '}
             <strong className="font-mono font-semibold text-[#162640] dark:text-slate-200">
-              {formatEuro(runway.accumulated)}
+              {maskEuro(runway.accumulated)}
             </strong>
           </span>
           <span>
@@ -98,7 +96,7 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
               <>
                 Faltam{' '}
                 <strong className="font-mono font-semibold text-[#283E63] dark:text-[#7CE0BD]">
-                  {formatEuro(runway.gap)}
+                  {maskEuro(runway.gap)}
                 </strong>
               </>
             ) : runway.targetAmount > 0 ? (
@@ -160,7 +158,9 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
                     }`}
                   />
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">{p.detail}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {maskCurrencyText(p.detail)}
+                </p>
               </div>
             );
           })}
@@ -168,7 +168,7 @@ export const MotivationOverviewPanel: React.FC<MotivationOverviewPanelProps> = (
 
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-600 dark:text-slate-300">
           <span className="font-semibold text-[#283E63] dark:text-[#7CE0BD]">Próximo passo: </span>
-          {health.nextTip}
+          {maskCurrencyText(health.nextTip)}
         </div>
       </div>
     </div>

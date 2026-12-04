@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
+import { usePrivacy } from '@/src/context/PrivacyContext';
 import { formatEuro, type MonthClosingDigest } from '@/src/lib/analytics';
 
 interface MonthClosingModalProps {
@@ -38,6 +39,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
     addLedgerEntry,
     pushFamilyNotification,
   } = useFamilyVault();
+  const { maskEuro, maskCurrencyText } = usePrivacy();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [closing, setClosing] = useState(false);
@@ -77,7 +79,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
         member: defaultMemberName,
         notes: `Reforço no fecho de ${digest.monthLabel}`,
       });
-      setAllocationDone(`${formatEuro(val)} registado no Fundo de Emergência.`);
+      setAllocationDone(`${maskEuro(val)} registado no Fundo de Emergência.`);
     } else {
       const targetGoal = goals.find((g) => g.id === allocateGoalId);
       if (targetGoal) {
@@ -90,7 +92,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
           ...familySettings,
           savingsGoals: updatedGoals,
         });
-        setAllocationDone(`${formatEuro(val)} adicionado ao objetivo "${targetGoal.title}".`);
+        setAllocationDone(`${maskEuro(val)} adicionado ao objetivo "${targetGoal.title}".`);
       }
     }
     setAllocateAmount('');
@@ -191,13 +193,13 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
               <div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">Receitas</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-[#158060] dark:text-[#7CE0BD] tabular-nums">
-                  {formatEuro(digest.monthly.receitas)}
+                  {maskEuro(digest.monthly.receitas)}
                 </p>
               </div>
               <div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">Despesas</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-[#162640] dark:text-white tabular-nums">
-                  {formatEuro(digest.monthly.totalDespesas)}
+                  {maskEuro(digest.monthly.totalDespesas)}
                 </p>
               </div>
               <div>
@@ -209,7 +211,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
                       : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {formatEuro(digest.monthly.saldo)}
+                  {maskEuro(digest.monthly.saldo)}
                 </p>
               </div>
             </div>
@@ -225,7 +227,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
                   }
                 >
                   {digest.prevSaldoDelta >= 0 ? '+' : ''}
-                  {formatEuro(digest.prevSaldoDelta)}
+                  {maskEuro(digest.prevSaldoDelta)}
                 </strong>
               </p>
             )}
@@ -238,7 +240,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
                     Maior vitória: {digest.victoryTitle}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {digest.victoryDetail}
+                    {maskCurrencyText(digest.victoryDetail)}
                   </p>
                 </div>
               </div>
@@ -250,7 +252,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
                     Ponto de atenção: {digest.attentionTitle}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {digest.attentionDetail}
+                    {maskCurrencyText(digest.attentionDetail)}
                   </p>
                 </div>
               </div>
@@ -289,7 +291,7 @@ export const MonthClosingModal: React.FC<MonthClosingModalProps> = ({
                 <div className="flex items-center gap-2">
                   <PiggyBank className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <p className="text-xs font-semibold text-[#162640] dark:text-white">
-                    Direcionar parte do excedente ({formatEuro(digest.monthly.saldo)})
+                    Direcionar parte do excedente ({maskEuro(digest.monthly.saldo)})
                   </p>
                 </div>
 

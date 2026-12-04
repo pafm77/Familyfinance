@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar as CalendarIcon, Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
+import { BellRing, Calendar as CalendarIcon, Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { useFamilyVault } from '@/src/context/FamilyVaultContext';
 import { MONTH_NAMES_PT } from '@/src/data/budget2026Seed';
 import { getMemberStyle } from '@/src/data/familyDefaults';
@@ -12,6 +12,76 @@ interface CalendarViewProps {
 }
 
 const WEEKDAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+interface ObligationTemplate {
+  label: string;
+  title: string;
+  kind: CalendarEventKind;
+  notes: string;
+}
+
+const ANNUAL_OBLIGATION_TEMPLATES: ObligationTemplate[] = [
+  {
+    label: 'IUC',
+    title: 'Pagamento IUC (Imposto Único de Circulação)',
+    kind: 'financeiro',
+    notes: 'Pagamento anual obrigatório do imposto automóvel',
+  },
+  {
+    label: 'IMI',
+    title: 'Pagamento IMI',
+    kind: 'financeiro',
+    notes: 'Prestação anual / semestral do Imposto Municipal sobre Imóveis',
+  },
+  {
+    label: 'Seguro Auto',
+    title: 'Renovação Seguro Automóvel',
+    kind: 'financeiro',
+    notes: 'Confirmar valor da apólice anual e carta verde',
+  },
+  {
+    label: 'Inspeção (IPO)',
+    title: 'Inspeção Automóvel (IPO)',
+    kind: 'casa',
+    notes: 'Inspeção periódica obrigatória da viatura',
+  },
+  {
+    label: 'Seguro Casa/Saúde',
+    title: 'Renovação Seguro Habitação / Saúde',
+    kind: 'financeiro',
+    notes: 'Revisão anual da apólice familiar',
+  },
+  {
+    label: 'Entrega IRS',
+    title: 'Entrega da Declaração de IRS',
+    kind: 'financeiro',
+    notes: 'Verificar e-Fatura e submeter declaração anual (Abril–Junho)',
+  },
+  {
+    label: 'Cartão / Passaporte',
+    title: 'Renovação Cartão de Cidadão / Passaporte',
+    kind: 'casa',
+    notes: 'Confirmar validade dos documentos e agendar renovação',
+  },
+];
+
+function getTodayDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function getCountdownLabel(dateKey: string, todayKey: string): string {
+  const [ty, tm, td] = todayKey.split('-').map(Number);
+  const [ey, em, ed] = dateKey.split('-').map(Number);
+  const todayUtc = Date.UTC(ty, tm - 1, td);
+  const eventUtc = Date.UTC(ey, em - 1, ed);
+  const diffDays = Math.round((eventUtc - todayUtc) / 86_400_000);
+  if (diffDays <= 0) return 'Hoje';
+  if (diffDays === 1) return 'Amanhã';
+  return `Faltam ${diffDays} dias`;
+}
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   selectedYear,
@@ -92,6 +162,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
     return map;
   }, [monthEvents]);
+
+  const todayKey = useMemo(() => getTodayDateKey(), []);
+
+  const upcomingEvents = useMemo(() => {
+    return filteredEvents
+      .filter((ev) => ev.dateKey >= todayKey)
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.time.localeCompare(b.time))
+      .slice(0, 4);
+  }, [filteredEvents, todayKey]);
+
+  const openTemplateModal = (tpl: ObligationTemplate) => {
+    setTitle(tpl.title);
+    setKind(tpl.kind);
+    setNotes(tpl.notes);
+    setDateKey(selectedDateKey);
+    setTime('09:30');
+    setMember(defaultMemberName);
+    setLocation('');
+    setShowAdd(true);
+  };
 
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,6 +270,80 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </button>
           );
         })}
+      </div>
+
+      {/* Upcoming Obligations Countdown + 1-Click Annual Templates */}
+      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#131E30] p-5 space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3.5">
+          <div className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-[#158060] dark:text-[#7CE0BD] shrink-0" />
+            <div>
+              <h3 className="font-display text-sm font-semibold text-[#162640] dark:text-white">
+                Próximas Obrigações & Lembretes Anuais
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Adicione impostos, seguros ou renovações em 1 clique com contagem decrescente.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ANNUAL_OBLIGATION_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.label}
+                type="button"
+                onClick={() => openTemplateModal(tpl)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FA] dark:bg-[#0B1320] px-2.5 py-1.5 text-xs font-medium text-[#283E63] dark:text-[#7CE0BD] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <Plus className="h-3 w-3" />
+                {tpl.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {upcomingEvents.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Sem compromissos futuros registados. Utilize os atalhos acima ou clique em{' '}
+            <strong>Novo Evento</strong> para agendar obrigações anuais.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {upcomingEvents.map((ev) => {
+              const countdown = getCountdownLabel(ev.dateKey, todayKey);
+              const isUrgent = countdown === 'Hoje' || countdown === 'Amanhã';
+              const evMonth = Number(ev.dateKey.slice(5, 7));
+
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => {
+                    if (evMonth >= 1 && evMonth <= 12) onSelectMonth(evMonth);
+                    setSelectedDateKey(ev.dateKey);
+                  }}
+                  className="text-left rounded-lg border border-slate-100 dark:border-slate-800/80 bg-[#F4F7FA]/70 dark:bg-[#0B1320]/70 px-3.5 py-2.5 hover:border-[#283E63]/40 dark:hover:border-[#7CE0BD]/40 transition-colors"
+                >
+                  <p
+                    className={`font-mono text-[11px] font-semibold tabular-nums ${
+                      isUrgent
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-[#158060] dark:text-[#7CE0BD]'
+                    }`}
+                  >
+                    {countdown} · {ev.dateKey}
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold text-[#162640] dark:text-white truncate">
+                    {ev.title}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {ev.member} · {kindLabels[ev.kind]}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
